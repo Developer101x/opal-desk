@@ -8,7 +8,8 @@ const handbook = {
       ['Set up your payment','After acceptance, “Connect and set up my payment” takes each side through setup. Your wallet asks for two messages that unlock your private balance, a one-time registration if the wallet is new, and the deposit you still need. You confirm the exact deposit amount on the page first. The deposit into your own private balance is public on Solscan. The SOL buyer also needs public SOL for fees.'],
       ['Sign the shared swap','Check the mint, amount and recipient. The SOL buyer signs the shared transaction first, then the token seller signs the same message within about a minute. If that minute passes, nothing moves and the buyer signs again. You can reload or come back later in the same room and continue at the step that is open. <a href="#security">Read the security checks</a>'],
       ['Receipt and withdrawal','After finalization both sides see the same transaction signature and their own private balance. What you received stays in your private Opal balance until you choose “Withdraw to my wallet”. A withdrawal sends it to your public wallet and is visible on-chain. If the balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again.'],
-      ['What is live and what is an example','Open offers on <a href="#blocks">Blocks</a> and the list of settled swaps come from the live Devnet service. The Projects directory and the buyer and seller example on the start page illustrate the idea. Use the room for a real Devnet swap.']
+      ['What is live and what is an example','Open offers on <a href="#blocks">Blocks</a> and the list of settled swaps come from the live Devnet service. The buyer and seller example on the start page repeats the figures of one finalized test swap. Use the room for a Devnet swap of your own.'],
+      ['Questions and problems','Report a bug or ask a question in the <a href="https://github.com/Developer101x/opal-desk/issues" target="_blank" rel="noopener noreferrer">GitHub issues</a> or write to <a href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer">@OpalDeskApp on X</a>. Never post a room link, a recovery phrase or a private key.']
     ]
   },
   security: {
@@ -18,62 +19,46 @@ const handbook = {
       ['Protect both room links','The link contains an access credential and the room decryption key. Share only the trader invitation, directly with your intended counterparty. If either link reaches the wrong person, abandon that room and create a new one.'],
       ['Review both sides','Check what you send, what you receive, and which wallet receives each asset. The room prepares both payments in one transaction. Both signatures are required. Reject an unexpected network, mint, amount or recipient.'],
       ['Understand visibility','The room encrypts quote terms. The service can observe wallet identities, timing and activity. A finalized swap has a public transaction signature. Each participant reads their own private balance. <a href="#privacy">Read the privacy policy</a>'],
-      ['Test scope','Swaps on Devnet have been completed with a Wallet Standard test adapter, with the Phantom browser extension and with the Phantom mobile app on a second device. Withdrawals have run with the test adapter. Solflare, withdrawals with Phantom and an independent security review before any mainnet use remain open. Use test assets only.']
+      ['Test scope','Swaps on Devnet have been completed with a Wallet Standard test adapter, with the Phantom browser extension and with the Phantom mobile app on a second device. Withdrawals have run with the test adapter. Solflare, withdrawals with Phantom and an independent security review before any mainnet use remain open. Use test assets only.'],
+      ['Read the code','The site, the quote room, the settlement code and its tests are public on <a href="https://github.com/Developer101x/opal-desk" target="_blank" rel="noopener noreferrer">GitHub</a>. Public code is not a security review.']
     ]
   },
   policies: {
-    title:'Website policies',intro:'How to use this independent Opal Desk preview.',
+    title:'Website policies',intro:'What Opal Desk is, who runs it and how to use it.',
     sections:[
-      ['Sample projects','Project names identify examples in the interface. Listings do not indicate a partnership, endorsement or commitment from a project team.'],
-      ['External services','Launch opens the official tech.fun studio. Its submission, voting and wallet-signing rules apply.'],
-      ['Responsible use','Use fictional details when testing. Share the public preview link if you want another person to explore the interface. The sample board is local to your tab. Private room links work across devices.']
+      ['Who runs Opal Desk','Opal Desk is an independent project. Its code is published by <a href="https://github.com/Developer101x/opal-desk" target="_blank" rel="noopener noreferrer">Developer101x on GitHub</a> and its account on X is <a href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer">@OpalDeskApp</a>. It is not operated by or affiliated with tech.fun.'],
+      ['Project names','Project names and logos belong to their projects. They show which coin a Devnet test token stands in for. A listing does not indicate a partnership, an endorsement or a commitment from a project team.'],
+      ['External services','Launch opens the official tech.fun studio. Its submission, voting and wallet-signing rules apply there. Transaction links open Solscan.'],
+      ['Responsible use','Use a wallet set to Devnet and test tokens only. Keep room links private. Anyone who holds one can act in that role.']
     ]
   },
   privacy: {
-    title:'Privacy policy',intro:'How the sample board and private rooms handle information.',
+    title:'Privacy policy',intro:'What the site and the room service handle, and for how long.',
     sections:[
-      ['Public requests','Publishing a request lists the side and quantity on the board. The service stores the room key to admit the first separate wallet that claims it and can read that room’s terms. Choose Invite only for a link-held key.'],
-      ['Private rooms','Your browser encrypts the order side, quantity and total price. Vercel receives requests. Neon stores ciphertext, hashed role credentials, deadlines and agreement status. Links contain the decryption key and grant role access. Room access expires after 24 hours. Expired records are removed on subsequent room creation. Hosting logs and backups may have separate retention.'],
-      ['Demo inputs','Opal processes quantities, quote prices on the sample board in browser memory. Reloading clears your changes. The role switch simulates visibility and offers no confidentiality guarantee.'],
-      ['Website delivery','Vercel hosts the preview. Serving a page can expose technical request data, including an IP address, to the host. <a href="https://vercel.com/legal/privacy-notice" target="_blank" rel="noopener">Vercel privacy notice</a>'],
-      ['External links','If you open an external site, your browser connects to its provider. Its privacy policy applies there.']
+      ['Private rooms','Your browser encrypts the side, quantity, price and the prepared payment parts before it sends them. The key is in the room link and is not sent to the service. The service stores the encrypted data, hashed role credentials, the public wallet addresses of both traders, deadlines and the agreement status.'],
+      ['Public offers','A listed offer publishes coin, side and quantity. The service also stores its room key to admit the first wallet that takes it, so the service can read the terms of that room.'],
+      ['How long room data is kept','A room closes after 24 hours. Its records are deleted when the next room is created after that. Backups at the hosting providers can last longer.'],
+      ['Settled swaps','The public list keeps the transaction signature and the time. The service also keeps the room number with it, so that a swap is listed once. This entry stays. It holds no coin, amount or wallet address. The transaction itself is public on Solana.'],
+      ['Providers','Vercel hosts the site and the service. Neon hosts the database. Helius answers the private balance requests, which the service forwards. Your browser also contacts a public Solana Devnet node and a file server with the security policy of the private balance service. These providers can see technical request data such as an IP address. <a href="https://vercel.com/legal/privacy-notice" target="_blank" rel="noopener noreferrer">Vercel privacy notice</a>'],
+      ['Analytics','Opal Desk uses no analytics, advertising or tracking service.'],
+      ['Contact','Send privacy questions to <a href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer">@OpalDeskApp on X</a>.']
     ]
   },
   cookies: {
-    title:'Cookie policy',intro:'Storage and measurement in this preview.',
+    title:'Cookie policy',intro:'What Opal Desk stores in your browser.',
     sections:[
-      ['Application storage','The Opal frontend sets no application cookies and does not store quotes in local storage. Demo state lasts until you reload or close the tab.'],
-      ['Usage metrics','Desk metrics are counts and totals calculated from the sample blocks in this tab. The frontend does not send these figures to an analytics service.'],
-      ['Browser controls','Use your browser’s site-data settings to inspect or clear stored website data. External sites may use cookies under their own policies.']
+      ['Cookies','Opal Desk sets no cookies.'],
+      ['Storage the room needs','The room keeps the name of the wallet app you chose until you close the tab. It also keeps sent registrations and deposits that are not confirmed yet, and the signature of a finished swap. This lets you reload without paying twice.'],
+      ['Browser controls','Clear the site data in your browser to remove these entries. Wait until a pending deposit is confirmed before you do. External sites may use cookies under their own policies.']
     ]
   },
   terms: {
-    title:'Terms of use',intro:'Scope of the Opal Desk demonstration.',
+    title:'Terms of use',intro:'What you can expect from this Devnet preview.',
     sections:[
-      ['Purpose','Use this preview to evaluate the interface and test workflows with sample data. Displayed prices are illustrations.'],
-      ['Private agreements','Acceptance in a shared room is a nonbinding expression of interest. Each wallet separately authorizes settlement on Devnet.'],
-      ['Demo transactions','On the sample board, a quote, acceptance or swap receipt records a simulated action in this tab. It does not create an order with another person, an obligation to deliver tokens or an on-chain transfer.'],
-      ['User inputs','Only enter information you can share in a demo. Keep recovery phrases, private keys and confidential trading intentions out of all fields.']
+      ['Purpose','Opal Desk is a preview for testing two-party swaps on Solana Devnet. The test tokens have no market value. Prices of real coins are shown as a reference only and are not an offer or advice.'],
+      ['Agreements in a room','Accepting a total locks the terms in that room. It does not oblige either side to settle. Each wallet authorizes its own deposits and the shared swap.'],
+      ['Availability','The preview is provided as it is. It can change, pause or lose room data. Solana Devnet can be reset at any time.'],
+      ['Your responsibility','Check mint, amount and recipient in your wallet before you sign. Never enter a recovery phrase or a private key. Do not send real funds to any address shown here.']
     ]
   }
 };
-function sessionMetrics(){
-  const accepted=blocks.filter(block=>block.stage==='Accepted');
-  return [
-    ['Projects',assets.length,'Distinct sample tokens available on the desk.'],
-    ['Blocks',blocks.length,'All sample blocks, including those you create during this session.'],
-    ['Accepted quotes',accepted.length,'Blocks whose owner has accepted a demo quote.'],
-    ['Quoted value',fmt(accepted.reduce((sum,b)=>sum+b.qty*b.price,0))+' SOL','Sum of quantity × accepted unit price across accepted blocks. This measures simulated agreements.']
-  ];
-}
-function metricStrip(){
-  return '<dl class="metric-strip">'+sessionMetrics().map(([name,value])=>'<div><dt>'+name+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>';
-}
-function showReference(page){
-  const isMetrics=page==='metrics';
-  const info=isMetrics?{title:'Desk metrics',intro:'Sample activity in this browser tab. Reload to reset the session.',sections:sessionMetrics().map(([name,,definition])=>[name,definition])}:handbook[page];
-  $('title').textContent=info.title;
-  $('subtitle').textContent=info.intro;
-  $('introAction').replaceChildren();
-  $('workspace').innerHTML=(isMetrics?metricStrip():'')+((page==='docs'||page==='security')?'<div class="doc-links"><a href="#docs">Room guide</a><a href="#security">Security basics</a><a href="#privacy">Privacy policy</a></div>':'')+'<article class="reading-surface">'+info.sections.map(([title,copy])=>'<section><h2>'+title+'</h2><p>'+copy+'</p></section>').join('')+'</article>';
-}

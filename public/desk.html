@@ -8,8 +8,8 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.devnet.solana.com https://d3gbdb0egjwcw9.cloudfront.net; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Quote room · Opal Desk</title>
-<link rel="icon" href="/brand/opal-x-salt-avatar.png">
-<link rel="stylesheet" href="/preview/preview.css?v=12">
+<link rel="icon" href="/brand/opal-mark.png">
+<link rel="stylesheet" href="/preview/preview.css?v=13">
 <link rel="stylesheet" href="/room.css?v=2">
 <script defer src="/amounts.js?v=1"></script>
 <script defer src="/wallet.js?v=2"></script>
@@ -19,11 +19,12 @@
 <a class="skip" href="#view">Skip to content</a>
 <header class="bar" id="bar">
   <a class="brand" href="/" aria-label="Opal Desk, start">
-    <img src="/brand/opal-x-salt-avatar.png" width="32" height="32" alt="">
+    <img src="/brand/opal-mark.png" width="32" height="32" alt="">
     <span>Opal<i>Desk</i></span>
   </a>
   <span class="demo-tag live-tag">Devnet</span>
   <nav id="menu" aria-label="Main">
+    <a href="/#/how">How it works</a>
     <a href="/#/projects">Projects</a>
     <a href="/#/blocks">Blocks</a>
     <a href="/#/settled">Settled swaps</a>
@@ -31,6 +32,9 @@
     <a href="/#/docs">Docs</a>
     <a href="/desk.html" aria-current="page" id="newRoom">Quote room</a>
   </nav>
+  <a class="x-link gh-link" href="https://github.com/Developer101x/opal-desk" target="_blank" rel="noopener noreferrer" aria-label="Opal Desk source code on GitHub">
+    <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+  </a>
   <a class="x-link" href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer" aria-label="Opal Desk on X, @OpalDeskApp">
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.71 7.67L22 21h-6.18l-4.84-6.33L5.44 21H2.37l7.18-8.2L2 3h6.34l4.37 5.78L17.75 3Zm-1.08 16.17h1.7L7.4 4.74H5.58l11.09 14.43Z"/></svg>
   </a>
@@ -135,14 +139,14 @@
 <footer class="foot">
   <div class="foot-in">
     <div class="foot-brand">
-      <a class="brand" href="/"><img src="/brand/opal-x-salt-avatar.png" width="32" height="32" alt=""><span>Opal<i>Desk</i></span></a>
+      <a class="brand" href="/"><img src="/brand/opal-mark.png" width="32" height="32" alt=""><span>Opal<i>Desk</i></span></a>
       <p>Private quote rooms for token blocks, built for the tech.fun community.</p>
     </div>
-    <nav aria-label="Product"><h2>Product</h2><a href="/desk.html">Open a room on Devnet</a><a href="/#/blocks">Open offers</a><a href="/#/projects">Projects</a><a href="/#/settled">Settled swaps</a></nav>
-    <nav aria-label="Docs"><h2>Docs</h2><a href="/#/docs">Room guide</a><a href="/#/docs/security">Security basics</a><a href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer">X profile</a></nav>
+    <nav aria-label="Product"><h2>Product</h2><a href="/desk.html">Open a room on Devnet</a><a href="/#/how">How it works</a><a href="/#/blocks">Open offers</a><a href="/#/projects">Projects</a><a href="/#/settled">Settled swaps</a></nav>
+    <nav aria-label="Docs"><h2>Docs</h2><a href="/#/docs">Room guide</a><a href="/#/docs/security">Security basics</a><a href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer">X profile</a><a href="https://github.com/Developer101x/opal-desk" target="_blank" rel="noopener noreferrer">Source code</a></nav>
     <nav aria-label="Policies"><h2>Policies</h2><a href="/#/docs/policies">Website policies</a><a href="/#/docs/privacy">Privacy policy</a><a href="/#/docs/cookies">Cookie policy</a><a href="/#/docs/terms">Terms of use</a></nav>
   </div>
-  <p class="foot-note">This room runs on Solana Devnet with test assets. It is a separate deployment. The tech.fun integration is planned, not live.</p>
+  <p class="foot-note">This room runs on Solana Devnet with test tokens that have no value. Opal Desk is an independent project without an independent security review. It is not affiliated with tech.fun. An integration is planned, not live.</p>
   <p class="wordmark" aria-hidden="true">Opal Desk</p>
 </footer>
 </body>

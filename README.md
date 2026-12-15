@@ -8,6 +8,7 @@ Private quote rooms for coins launched on tech.fun. A holder offers a fixed amou
 - Quote room: https://opal-desk-preview.vercel.app/desk.html
 - Recorded swap, step by step: https://opal-desk-preview.vercel.app/#/how
 - Finalized Devnet swaps: https://opal-desk-preview.vercel.app/#/settled
+- X: https://x.com/OpalDeskApp
 
 ## How a swap works
 
@@ -67,6 +68,10 @@ npm test
 Rebuild the browser bundle with `npm run build` in `settlement/`. Rooms need a deployment with the Python functions, PostgreSQL and a Helius Devnet key. See `.env.example`.
 
 `settlement/capture-walkthrough.mjs` records a full Devnet swap with two disposable test wallets. It needs Playwright, Chrome, Python with `solders`, and funded test wallets.
+
+## Report a problem
+
+Open an issue in this repository or write to [@OpalDeskApp](https://x.com/OpalDeskApp). Never post a room link, a recovery phrase or a private key.
 
 ## Rights
 

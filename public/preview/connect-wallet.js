@@ -37,7 +37,7 @@ function button(label, run) {
 
 function render() {
   actions.replaceChildren();
-  status.textContent = pending ? 'Waiting for wallet…' : address || 'Connect your Solana account. Demo trades stay simulated.';
+  status.textContent = pending ? 'Waiting for wallet…' : address || 'Connecting shares your public address only. Signatures are requested inside a quote room.';
   if (active && address) {
     button('Disconnect', async () => { await active.disconnect(); clear(); });
     return;

@@ -1,4 +1,4 @@
-/* Opal Desk demo preview.
+/* Opal Desk site styles.
    Palette, read from the reference's surfaces and artwork and rebuilt for Opal:
    near-black night for the opening and closing, white paper for reading,
    a mist grey and a warm sand for alternating sections, dusk blue and ember only inside artwork. */
@@ -288,6 +288,7 @@ h3{font-size:1.35rem;line-height:1.2;letter-spacing:-.02em}
 #wallet-panel::backdrop{background:rgb(10 10 10 / .5)}
 #wallet-panel p{margin:14px 0;overflow-wrap:anywhere}
 #wallet-actions{display:grid;gap:8px;margin-bottom:16px}
+@media(max-width:560px){.bar .gh-link{display:none}}
 @media(max-width:440px){.bar .demo-tag{display:none}.wallet-trigger{padding:7px 9px}}
 
 .foot-btn{border:0;background:none;padding:0;text-align:left;width:fit-content;color:inherit}.foot-btn:hover{text-decoration:underline;text-underline-offset:3px}

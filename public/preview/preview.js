@@ -1,26 +1,21 @@
-// Opal Desk demo preview. Everything here is local sample data: no wallet, no network, no funds.
+// Opal Desk start site. Open offers and settled swaps come from the live room service.
+// The buyer and seller example repeats the figures of one finalized Devnet swap. Trading happens in /desk.html.
 'use strict';
 const trade = {qty: '100,000', token: 'Test-BOPZOP', total: '0.1151', sol: 'Test-SOL', unit: '0.000001151', fee: '0.00001',
   mint: 'BjeG7p98TGZezMhsFPSFw2DjD5LDRU1p5LbWRqtHgpoe'};
-const wallets = {buyer: 'Sample buyer wallet', seller: 'Sample seller wallet'};
 const RECEIPT_SIG = '4wRBruDn5EHuGfiF8uQHpcBA3f45NVKQ5HDkpcLVJUCyceEX5Ztc2DeCssG1jy363QXvdwsc13iHiz37UhXdSJdN';
 const RECEIPT = `https://solscan.io/tx/${RECEIPT_SIG}?cluster=devnet`;
-const SAMPLE_LINK = 'opal-desk.example/room#sample-key';
-const QUOTE_SECONDS = 300;
 const projects = [['tech.fun', 'TECH', 'tech-fun'], ['Mermail', 'MER', 'mermail'], ['bopzop', 'BOPZOP', 'bopzop'], ['DigitalDon', 'DON', 'digitaldon']];
 const docTabs = [['docs', 'Room guide'], ['security', 'Security basics'], ['policies', 'Website policies'], ['privacy', 'Privacy policy'], ['cookies', 'Cookie policy'], ['terms', 'Terms of use']];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-// One demo trade at a time. `entry` is how the two wallets met. The seller opens a room,
-// the buyer takes a listed offer, so each entry starts with the wallet that acts first.
-const fresh = entry => ({entry, role: entry === 'room' ? 'seller' : 'buyer', invited: false, quotedAt: 0, accepted: false, signed: {buyer: false, seller: false}});
 // Consent. The choice itself is kept for 180 days. Optional storage only remembers the viewing side.
 const CONSENT = 'opal-preview-consent', SIDE = 'opal-preview-side', DAY = 864e5;
 const store = {get: key => { try { return localStorage.getItem(key); } catch { return null; } }, set: (key, value) => { try { localStorage.setItem(key, value); } catch {} }, drop: key => { try { localStorage.removeItem(key); } catch {} }};
 function consent() { try { const saved = JSON.parse(store.get(CONSENT)); return saved && Date.now() - saved.at < 180 * DAY ? saved.optional : null; } catch { return null; } }
 const remembered = () => consent() === true && ['buyer', 'seller'].includes(store.get(SIDE)) ? store.get(SIDE) : 'buyer';
 const rememberSide = role => { if (consent() === true) store.set(SIDE, role); };
-let state = fresh('offers'), demoRole = remembered();
+let demoRole = remembered();
 const view = document.getElementById('view');
 const other = role => role === 'buyer' ? 'seller' : 'buyer';
 const cap = text => text[0].toUpperCase() + text.slice(1);
@@ -32,34 +27,12 @@ const gets = role => sends(other(role));
 const amount = ([value, unit]) => `<span class="amount num">${value}<span class="unit">${unit}</span></span>`;
 const pair = (cells, extra = '') => `<div class="pair ${extra}">${cells.map(([label, value]) => `<div><p class="eyebrow">${label}</p>${amount(value)}</div>`).join('')}</div>`;
 const mine = role => pair([['You send', sends(role)], ['You receive', gets(role)]], 'mine');
-const label = (text, tag = 'Sample data') => `<p class="eyebrow split"><span>${text}</span><span class="sample">${tag}</span></p>`;
+const label = (text, tag = 'Solana Devnet') => `<p class="eyebrow split"><span>${text}</span><span class="sample">${tag}</span></p>`;
 const rows = (list, extra = '') => `<dl class="rows ${extra}">${list.map(([k, v, small]) => `<div><dt>${k}</dt><dd class="num">${v}${small ? `<small>${small}</small>` : ''}</dd></div>`).join('')}</dl>`;
 const seg = (role, attr) => `<div class="seg" role="group" aria-label="Example view">${['buyer', 'seller'].map(r => `<button type="button" ${attr}="${r}" aria-pressed="${role === r}">${cap(r)}</button>`).join('')}</div><p class="note">Example view. In a real room your role is fixed by your link.</p>`;
 
-function secondsLeft() { return Math.max(0, QUOTE_SECONDS - Math.floor((Date.now() - state.quotedAt) / 1000)); }
-const clock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-
-const stepNames = ['Offer', 'Quote', 'Sign', 'Settled'];
-function head(step) {
-  const crumbs = stepNames.map((name, i) => `<li${i === step ? ' aria-current="step"' : i < step ? ' class="done"' : ''}>${i + 1} ${name}</li>`).join('');
-  return `<div class="flow-head"><ol class="crumbs" aria-label="Progress">${crumbs}</ol><div class="role"><span>Viewing as</span>${seg(state.role, 'data-role')}</div></div>`;
-}
-const page = (step, lead, detail) => `<div class="wrap flow">${head(step)}<div class="stage"><section class="lead">${lead}</section><section class="detail">${detail}</section></div></div>`;
 const simple = (eyebrow, title, lede, body) => `<div class="wrap flow"><div class="page-head">${label(eyebrow)}<h1>${title}</h1><p class="lede">${lede}</p></div>${body}</div>`;
-const switchTo = role => `<button type="button" class="btn quiet" data-role="${role}">Switch to ${role} view</button>`;
-const met = () => ['Met through', state.entry === 'room' ? 'Invitation link' : 'Public offer'];
 const demoTicket = () => `${mine(demoRole)}${rows([['Agreed price', `${trade.unit} SOL per token`, `${trade.total} ${trade.sol} total`], ['Network', 'Solana Devnet']])}`;
-const board = action => `<ul class="rows board">
-    <li><a href="#/offer"><span class="token" aria-hidden="true">BZ</span>
-      <span class="what"><strong class="num">Sell ${trade.qty} ${trade.token}</strong><small>${wallets.seller} · quoted in SOL · Devnet</small></span>
-      <span class="state open">Open</span><span class="go">${action}</span></a></li>
-    <li class="closed"><span class="token" aria-hidden="true">BZ</span>
-      <span class="what"><strong class="num">Sell ${trade.qty} ${trade.token}</strong><small>Another wallet opened this block first.</small></span>
-      <span class="state">Taken</span></li>
-    <li class="closed"><span class="token" aria-hidden="true">BZ</span>
-      <span class="what"><strong class="num">Sell ${trade.qty} ${trade.token}</strong><small>The room closed after 24 hours without a trade.</small></span>
-      <span class="state">Expired</span></li></ul>`;
-
 const views = {
   home: () => `
     <section class="hero">
@@ -86,7 +59,7 @@ const views = {
 
     <section class="band" id="demo"><div class="wrap duo">
       <div class="rise">
-        ${label('A working quote')}
+        ${label('Example from a finalized test swap')}
         <h2>Read the quote from your side.</h2>
         <p class="body">Switch wallets. The amounts trade places and the agreed price stays the same.</p>
         <div class="role">${seg(demoRole, 'data-demo')}</div>
@@ -98,7 +71,7 @@ const views = {
       <h2 class="rise">One transaction, followed from room to receipt.</h2>
       <div class="how">
         <div class="how-art"><div class="fragment" id="fragment" data-step="1">
-          <p class="eyebrow split"><span>Room</span><span>Sample data</span></p>
+          <p class="eyebrow split"><span>Room</span><span>Example</span></p>
           <dl>
             <div data-at="1"><dt>Block</dt><dd class="num">Sell ${trade.qty} ${trade.token}</dd></div>
             <div data-at="2"><dt>Quote</dt><dd class="num">${trade.total} ${trade.sol}</dd></div>
@@ -154,27 +127,6 @@ const views = {
       </div>
     </section>`,
 
-  room: () => state.role === 'seller' ? page(0, `
-      ${label('Simulated room')}<h1>Ask one trader for a total.</h1>
-      <p class="lede">You set token and amount. The trader answers with one total in SOL. This walk-through uses sample data. <a href="/desk.html">Open a real Devnet room</a>.</p>`, `
-      ${rows([['You want to', 'Sell'], ['Block', `${trade.qty} ${trade.token}`], ['Quoted in', 'SOL'], ['Who can open it', 'Only someone with your link']])}
-      <div class="actions"><button type="button" class="btn dark" data-act="invite">Create invitation</button></div>`) : page(0, `
-      ${label('Simulated room')}<h1>No invitation yet.</h1>
-      <p class="lede">The seller creates the room and sends you one link.</p>`, `
-      <div class="actions flush">${switchTo('seller')}</div>`),
-
-  invited: () => state.role === 'seller' ? page(0, `
-      ${label('Invitation · quoted')}<h1>Your trader sent a price.</h1>
-      ${pair([['Token amount', [trade.qty, trade.token]], ['Quoted total', [trade.total, trade.sol]]])}`, `
-      <div class="rows"><div class="link-row"><code>${SAMPLE_LINK}</code><button type="button" class="text-btn" data-act="copy" aria-live="polite">Copy link</button></div></div>
-      <p class="note">Sample link. The room key sits after the #, so anyone holding the link can read the terms.</p>
-      <div class="actions"><a class="btn dark" href="#/quote">Review quote</a></div>`) : page(0, `
-      ${label('You were invited')}<h1>Price this block.</h1>
-      ${pair([['Token amount', [trade.qty, trade.token]], ['Your quote, total', [trade.total, trade.sol]]])}`, `
-      ${rows([['Invited by', wallets.seller], ['Per token', `${trade.unit} SOL`], ['Network', 'Solana Devnet']])}
-      <p class="note">The demo fills in the sample quote. In a live room you enter a price per token and see the total.</p>
-      <div class="actions"><a class="btn dark" href="#/quote">Review quote</a></div>`),
-
   blocks: () => `<div class="wrap flow"><div class="page-head">${label('Blocks', 'Live on Solana Devnet')}<h1>Open blocks</h1><p class="lede">Offers that holders listed on the public board. Each row shows coin and size. The first other wallet to take one gets the only seat in its room, where the price is agreed.</p></div>
     <ul class="rows board" id="live-offers" aria-live="polite"><li class="closed"><span class="what"><small>Loading open offers</small></span></li></ul>
     <p class="note">Test tokens only. Taking an offer moves no funds. A taken or expired offer leaves this list.</p>
@@ -185,9 +137,9 @@ const views = {
     <p class="note">Test tokens on Solana Devnet. The list holds only the transaction signature and its time. Solscan shows the two signing wallets and the program call. The amounts stay private.</p>
     <div class="actions"><a class="btn dark" href="#/how">See how a swap works</a><a class="btn quiet" href="/desk.html">Open a room</a></div></div>`,
 
-  projects: () => simple('Projects', 'Projects on the desk', 'Example listings. A name here does not indicate a partnership or an endorsement.',
-    `<div class="tiles four">${projects.map(([name, symbol, file]) => `<a class="tile project" href="#/blocks"><img src="/projects/${file}.png" width="56" height="56" alt=""><h3>${name}</h3><p class="eyebrow">${symbol} · Example listing</p><span class="go">See blocks</span></a>`).join('')}</div>
-     <p class="note">The working example in this demo uses ${trade.token}, a Devnet test token with mint <span class="mono" title="${trade.mint}">${short(trade.mint)}</span>. An Opal token is coming soon. No contract address is confirmed.</p>`),
+  projects: () => simple('Projects', 'Projects on the desk', 'Coins from tech.fun that the Devnet room can trade as test tokens. A name here does not indicate a partnership or an endorsement.',
+    `<div class="tiles four">${projects.map(([name, symbol, file]) => `<a class="tile project" href="#/blocks"><img src="/projects/${file}.png" width="56" height="56" alt=""><h3>${name}</h3><p class="eyebrow">${symbol} · Test token on Devnet</p><span class="go">See blocks</span></a>`).join('')}</div>
+     <p class="note">The room uses Devnet stand-ins for these coins, not the coins themselves. Their mint addresses are in the <a href="#/docs/security">security basics</a>. An Opal token is coming soon. No contract address exists yet, so any address offered to you today is not ours.</p>`),
 
   launch: () => simple('Launch', 'Launch Studio is run by tech.fun', 'Opal links to the official studio. Submission, voting and wallet signing happen there, under tech.fun’s rules.',
     `<div class="actions flush"><a class="btn dark" href="https://tech.fun/create" target="_blank" rel="noopener noreferrer">Open tech.fun Launch Studio</a><a class="btn quiet" href="#/docs/policies">Website policies</a></div>
@@ -200,70 +152,16 @@ const views = {
     const current = handbook[page] ? page : 'docs';
     return `<div class="wrap flow"><div class="page-head"><p class="eyebrow">Docs</p><h1>${book.title}</h1><p class="lede">${book.intro}</p></div>
       <div class="docs"><nav class="doc-tabs" aria-label="Docs">${docTabs.map(([id, name]) => `<a href="#/docs${id === 'docs' ? '' : '/' + id}"${id === current ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
-      <div class="doc-body">${book.sections.map(([title, copy]) => `<section><h2>${title}</h2><p>${link(copy)}</p></section>`).join('')}${current === 'cookies' ? `<section><h2>Your choice in this preview</h2><p>This preview sets no cookies. It keeps your accept or decline choice in your browser’s local storage for 180 days. If you accept optional storage, it also remembers whether you last viewed the sample quote as buyer or seller. Nothing is sent to a server. <button type="button" class="text-btn" data-consent="open">Change cookie settings</button></p></section>` : ''}</div></div></div>`;
+      <div class="doc-body">${book.sections.map(([title, copy]) => `<section><h2>${title}</h2><p>${link(copy)}</p></section>`).join('')}${current === 'cookies' ? `<section><h2>Your choice</h2><p>Opal Desk sets no cookies. It keeps your accept or decline choice in your browser’s local storage for 180 days. If you accept optional storage, it also remembers whether you last viewed the example quote as buyer or seller. Nothing is sent to a server. <button type="button" class="text-btn" data-consent="open">Change cookie settings</button></p></section>` : ''}</div></div></div>`;
   },
 
-  offer: () => page(0, `
-      ${label('Sell offer · Open')}<h1>${state.role === 'buyer' ? 'Price this block.' : 'Your listed block.'}</h1>
-      ${pair([['Token amount', [trade.qty, trade.token]], [state.role === 'buyer' ? 'Your quote, total' : 'Buyer’s quote, total', [trade.total, trade.sol]]], 'shared')}`, `
-      ${rows([['Per token', `${trade.unit} SOL`], ['Token mint', `<span class="mono" title="${trade.mint}">${short(trade.mint)}</span>`], [state.role === 'buyer' ? 'Listed by' : 'Quoted by', wallets[other(state.role)]], ['Network', 'Solana Devnet']])}
-      ${state.role === 'buyer' ? '<p class="note">The demo fills in the sample quote. In a live room you enter a price per token and see the total.</p>' : ''}
-      <div class="actions"><a class="btn dark" href="#/quote">Review quote</a><a class="btn quiet" href="#/blocks" data-keep>Back to offers</a></div>`),
-
-  quote() {
-    if (!state.quotedAt) state.quotedAt = Date.now();
-    const left = secondsLeft(), seller = state.role === 'seller';
-    const status = state.accepted ? '<p class="status ok">Quote accepted. Nothing has moved yet.</p>'
-      : !left ? '<p class="status">This quote expired. Nothing was signed.</p>'
-      : `<p class="status wait">${seller ? 'You can accept for' : 'The seller can accept for'} <b class="num" data-clock>${clock(left)}</b></p>`;
-    const action = state.accepted ? '<a class="btn dark" href="#/sign">Continue to signature</a>'
-      : !left ? '<button type="button" class="btn dark" data-act="requote">Request a new quote</button>'
-      : seller ? '<button type="button" class="btn dark" data-act="accept">Accept quote</button>' : switchTo('seller');
-    return page(1, `
-      ${label('Quote review · ' + wallets[state.role])}<h1>${seller ? 'Check the price before you accept.' : 'Your quote is with the seller.'}</h1>
-      ${mine(state.role)}${status}`, `
-      ${rows([['Per token', `${trade.unit} SOL`], met(), ['Who can read this', state.entry === 'room' ? 'Whoever holds the link' : 'Both wallets and Opal’s room service'], ['Accepting', 'Fixes the terms', 'Moves no funds'], ['Network', 'Solana Devnet']])}
-      <div class="actions">${action}</div>`);
-  },
-
-  sign() {
-    const {role} = state, buyer = role === 'buyer', turn = buyer ? !state.signed.buyer : state.signed.buyer && !state.signed.seller;
-    const title = turn ? 'One signature for this swap.' : buyer ? 'You signed. The seller signs next.' : 'The buyer signs first.';
-    const status = turn ? '' : `<p class="status wait">Waiting for the ${buyer ? 'seller' : 'buyer'}’s signature</p>`;
-    const action = turn ? `<button type="button" class="btn dark" data-act="sign">Sign as ${role} · simulated</button>` : switchTo(other(role));
-    return page(2, `
-      ${label('Before you sign · ' + wallets[role])}<h1>${title}</h1>
-      ${mine(role)}${status}`, `
-      <h2 id="approval-title">Approval requested from your wallet</h2>
-      ${rows([
-        ['You approve', 'One swap transaction', 'No allowance, no other transfer'],
-        ['Your signature', buyer ? '1 of 2, buyer first' : '2 of 2, after the buyer'],
-        ['Leaves your private balance', sends(role).join(' ')],
-        ['Network fee', buyer ? `About ${trade.fee} SOL` : 'None', buyer ? 'Paid from your public balance' : 'The buyer pays it'],
-        ['If the other wallet does not sign', 'Nothing moves'],
-      ])}
-      <div class="actions">${action}</div>
-      <p class="note">Simulated signature. No wallet approval is requested for this demo trade.</p>`);
-  },
-
-  done: () => page(4, `
-      ${label('Simulated settlement · ' + wallets[state.role])}<h1>Demo complete. No funds moved.</h1>
-      ${pair([['You sent', sends(state.role)], ['You received', gets(state.role)]], 'mine')}
-      <p class="status ok confirmed"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/></svg>Confirmed · simulated</p>`, `
-      ${rows([['Signatures', 'Buyer, then seller'], met(), ['Transaction', 'None in this demo', 'A live room shows both wallets the same signature'], ['Private balance', 'Read by each wallet', 'After the swap is finalized']])}
-      <div class="actions"><a class="btn dark" href="/desk.html">Open a real room</a><a class="btn quiet" href="#/">Back to start</a></div>`),
 };
 
-// Each route names its view and the state it needs, so reloads and deep links land somewhere valid.
+// Every address maps to a page, so reloads and older links land somewhere valid.
 function route() {
   const [path, sub] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
   if (path === 'room' || path === 'invite') { location.replace('/desk.html'); return ['home']; }
-  if (false) { if (state.entry !== 'room') state = fresh('room'); return [state.invited ? 'invited' : 'room']; }
-  if (path === 'blocks' || path === 'offers') return ['blocks'];
-  if (path === 'offer') { if (state.entry !== 'offers') state = fresh('offers'); return ['offer']; }
-  if (path === 'quote') return ['quote'];
-  if (path === 'sign') { state.accepted = true; if (!state.quotedAt) state.quotedAt = Date.now(); return ['sign']; }
-  if (path === 'done') { state.accepted = true; state.signed = {buyer: true, seller: true}; return ['done']; }
+  if (['blocks', 'offers', 'offer', 'quote', 'sign', 'done'].includes(path)) return ['blocks'];
   if (path === 'docs') return ['docs', sub || 'docs'];
   if (path === 'how') return ['how'];
   if (path === 'dex' || path === 'settled') return ['settled'];
@@ -304,7 +202,7 @@ async function loadSettled() {
       <span class="what"><strong class="num">Private swap · ${when.format(new Date(s.at * 1000))} UTC</strong><small>${s.signature.slice(0, 8)}…${s.signature.slice(-8)} · two signatures, one transaction · amounts private</small></span>
       <span class="state open">Finalized</span><span class="go">Transaction</span></a></li>`).join('');
     const head = document.querySelector('#view h1');
-    if (head) head.textContent = rows.length + ' private swaps settled through Opal Desk';
+    if (head && list.isConnected) head.textContent = rows.length + ' private swaps settled through Opal Desk';
   } catch { say('The list did not answer. Reload to try again.'); }
 }
 const LIVE = {tech: ['tech.fun', 'Test-TECH v3', 'tech-fun'], bopzop: ['Bopzop', 'Test-BOPZOP', 'bopzop'], mermail: ['Mermail', 'Test-MER', 'mermail'], digitaldon: ['DigitalDon', 'Test-DON', 'digitaldon']};
@@ -326,64 +224,38 @@ async function loadOffers() {
   } catch { say('The offer board did not answer. Reload to try again.'); }
 }
 
-const titles = {home: 'Opal Desk · Private swaps for tech.fun coins', blocks: 'Blocks', offer: 'Open offer', room: 'Open a room', invited: 'Invitation', quote: 'Quote review', sign: 'Before you sign', done: 'Simulated settlement', settled: 'Settled swaps', projects: 'Projects', launch: 'Launch', docs: 'Docs', how: 'How it works'};
-const navOf = {how: 'how', blocks: 'blocks', offer: 'blocks', settled: 'settled', projects: 'projects', launch: 'launch', docs: 'docs'};
-let timer = 0, lastKey = '', cleanup = [];
+const titles = {home: 'Opal Desk · Private swaps for tech.fun coins', blocks: 'Blocks', settled: 'Settled swaps', projects: 'Projects', launch: 'Launch', docs: 'Docs', how: 'How it works'};
+const navOf = {how: 'how', blocks: 'blocks', settled: 'settled', projects: 'projects', launch: 'launch', docs: 'docs'};
+let lastKey = '', cleanup = [];
 function paint(name, arg) {
   cleanup.forEach(stop => stop()); cleanup = [];
   view.innerHTML = views[name](arg);
   if (name === 'blocks') loadOffers();
   if (name === 'settled') loadSettled();
-  document.title = titles[name] + (name === 'home' ? '' : ' · Opal Desk demo');
+  document.title = titles[name] + (name === 'home' ? '' : ' · Opal Desk');
   document.body.dataset.view = name;
   for (const link of document.querySelectorAll('[data-nav]')) link.dataset.nav === navOf[name] ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current');
   if (name === 'home') { drawEmblem(document.getElementById('emblem')); home(); }
-  if (name === 'quote' && !state.accepted) timer = setInterval(() => {
-    const left = secondsLeft(), node = view.querySelector('[data-clock]');
-    if (!left) render(true); else if (node) node.textContent = clock(left);
-  }, 1000);
 }
 function render(keep) {
-  clearInterval(timer);
   const [name, arg] = route();
-  if (name === 'sign' && state.signed.buyer && state.signed.seller) { location.hash = '#/done'; return; }
   const key = name + (arg || ''), moved = key !== lastKey;
   const draw = () => { paint(name, arg); if (!keep && moved) { scrollTo(0, 0); if (lastKey) view.focus({preventScroll: true}); } lastKey = key; };
-  // Interface transition between views: a short cross-fade, and the trade amounts carry over
-  // from the offer row into the offer, quote and signature views.
+  // A short cross-fade between pages.
   if (moved && lastKey && document.startViewTransition && !still.matches && !document.hidden) document.startViewTransition(draw); else draw();
 }
 
 view.addEventListener('click', event => {
-  const target = event.target.closest('[data-role],[data-act],[data-demo]');
+  const target = event.target.closest('[data-demo]');
   if (!target) return;
-  if (target.dataset.demo) {
-    if (demoRole === target.dataset.demo) return;
-    demoRole = target.dataset.demo; rememberSide(demoRole);
-    const ticket = document.getElementById('ticket');
-    ticket.innerHTML = demoTicket(); ticket.querySelector('.pair').classList.add('swap');
-    for (const button of view.querySelectorAll('[data-demo]')) button.setAttribute('aria-pressed', String(button.dataset.demo === demoRole));
-    return;
-  }
-  if (target.dataset.role) {
-    if (state.role === target.dataset.role) return;
-    state.role = target.dataset.role; render(true); view.querySelector('.pair.mine')?.classList.add('swap'); return;
-  }
-  const act = target.dataset.act;
-  if (act === 'invite') { state = {...fresh('room'), invited: true, quotedAt: Date.now()}; return render(true); }
-  if (act === 'copy') { navigator.clipboard?.writeText(SAMPLE_LINK).catch(() => {}); target.textContent = 'Copied'; target.classList.add('copied'); return; }
-  if (act === 'accept') { state.accepted = true; location.hash = '#/sign'; return; }
-  if (act === 'requote') { state.quotedAt = Date.now(); return render(true); }
-  if (act === 'sign') { state.signed[state.role] = true; return render(true); }
+  if (demoRole === target.dataset.demo) return;
+  demoRole = target.dataset.demo; rememberSide(demoRole);
+  const ticket = document.getElementById('ticket');
+  ticket.innerHTML = demoTicket(); ticket.querySelector('.pair').classList.add('swap');
+  for (const button of view.querySelectorAll('[data-demo]')) button.setAttribute('aria-pressed', String(button.dataset.demo === demoRole));
 });
-// Entering a flow from the top starts a new demo trade.
 document.addEventListener('click', event => {
-  const link = event.target.closest('a[href="#/room"],a[href="#/blocks"],a[href="#/"]');
-  bar.classList.remove('open'); menuButton.setAttribute('aria-expanded', 'false');
-  if (!link || 'keep' in link.dataset) return;
-  const href = link.getAttribute('href');
-  state = fresh(href === '#/room' ? 'room' : 'offers');
-  if (location.hash === href) render();
+  if (event.target.closest('a[href]')) { bar.classList.remove('open'); menuButton.setAttribute('aria-expanded', 'false'); }
 });
 addEventListener('hashchange', () => render());
 const bar = document.getElementById('bar'), menuButton = bar.querySelector('.menu-btn');
