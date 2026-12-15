@@ -1,0 +1,113 @@
+"""State, permission and revision tests for api/rooms.py against a disposable local room API.
+
+Start `python settlement/local-rooms-api.py` with a throwaway DATABASE_URL, then run
+`python settlement/rooms_api_test.py` with the same DATABASE_URL (OPAL_LOCAL_ROOMS overrides the address).
+"""
+import hashlib, json, os, secrets, time, urllib.error, urllib.request
+import psycopg
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives import serialization
+
+BASE = os.environ.get("OPAL_LOCAL_ROOMS", "http://127.0.0.1:8787"); HOST = BASE.split("//")[1]
+assert HOST.startswith(("127.0.0.1", "localhost")), "These tests only run against a local room API."
+sha = lambda text: hashlib.sha256(text.encode()).hexdigest()
+blob = lambda: secrets.token_urlsafe(48)  # stands in for an encrypted payload
+
+class Wallet:
+    def __init__(self):
+        self.key = Ed25519PrivateKey.generate()
+        self.hex = self.key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    def proof(self, room, action, payload):
+        stamp = str(int(time.time()))
+        message = "\n".join(["Opal Desk | Devnet quote only | No transfer", HOST, room, action, self.hex, stamp, sha(payload)])
+        return {"wallet": self.hex, "timestamp": stamp, "signature": self.key.sign(message.encode()).hex()}
+
+def call(action, room, token=None, **extra):
+    body = json.dumps({"id": room, "action": action, **extra}).encode()
+    headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(BASE + "/api/rooms", body, headers), timeout=20) as r: return r.status, json.load(r)
+    except urllib.error.HTTPError as e: return e.code, json.load(e)
+
+def room():
+    r = type("Room", (), {})(); r.id = secrets.token_hex(16); r.owner_token = secrets.token_hex(32); r.guest_token = secrets.token_hex(32)
+    r.owner = Wallet(); r.guest = Wallet(); terms = blob()
+    status, _ = call("create", r.id, owner=sha(r.owner_token), guest=sha(r.guest_token), terms=terms,
+                     **r.owner.proof(r.id, "create", terms + sha(r.owner_token) + sha(r.guest_token)))
+    assert status == 200; return r
+def quote(r, wallet=None, token=None):
+    q = blob(); return q, call("quote", r.id, token or r.guest_token, quote=q, **(wallet or r.guest).proof(r.id, "quote", q))
+def decide(r, action, q, revision, wallet=None, token=None):
+    return call(action, r.id, token or r.owner_token, quote=q, revision=revision, **(wallet or r.owner).proof(r.id, action, q))
+read = lambda r, token: call("read", r.id, token)[1]
+def expire(r):
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db: db.execute("UPDATE opal_rooms SET deadline=now()-interval '1 second' WHERE id=%s", (r.id,))
+
+done = []
+def case(fn): fn(); done.append(fn.__name__); print("ok", fn.__name__.replace("_", " "))
+
+@case
+def reading_an_invitation_does_not_take_the_seat():
+    r = room(); first = read(r, r.guest_token)
+    assert first["role"] == "guest" and first["seated"] is False and first["revision"] == 0 and first["quote"] is None
+    assert read(r, r.guest_token)["seated"] is False
+    assert call("read", r.id, secrets.token_hex(32))[0] == 403 and call("read", r.id)[0] == 403
+
+@case
+def accept_locks_the_exact_revision_and_repeats_are_harmless():
+    r = room(); q, (status, sent) = quote(r); assert status == 200 and sent["revision"] == 1
+    seen = read(r, r.owner_token); assert seen["fresh"] and seen["revision"] == 1 and seen["quote"] == q and not seen["declined"]
+    assert decide(r, "accept", q, 1) == (200, {"accepted": True, "revision": 1})
+    assert decide(r, "accept", q, 1)[0] == 200, "a double click returns the same outcome"
+    assert decide(r, "decline", q, 1)[0] == 409, "an accepted offer cannot be declined afterwards"
+    assert quote(r)[1][0] == 409, "no new offer after acceptance"
+    for token in (r.owner_token, r.guest_token):
+        state = read(r, token); assert state["accepted"] and not state["declined"] and state["quote"] == q
+
+@case
+def decline_reaches_the_buyer_and_a_revised_offer_can_be_accepted():
+    r = room(); q1, _ = quote(r)
+    assert decide(r, "decline", q1, 1) == (200, {"declined": True, "revision": 1})
+    assert decide(r, "decline", q1, 1)[0] == 200, "repeated decline is the same decline"
+    assert decide(r, "accept", q1, 1)[0] == 409, "a declined offer cannot be accepted"
+    state = read(r, r.guest_token); assert state["declined"] and not state["fresh"] and not state["accepted"] and state["revision"] == 1
+    q2, (status, sent) = quote(r); assert status == 200 and sent["revision"] == 2, "the buyer may revise right after a decline"
+    state = read(r, r.owner_token); assert state["fresh"] and not state["declined"] and state["revision"] == 2
+    assert decide(r, "accept", q1, 1)[0] == 409 and decide(r, "accept", q1, 2)[0] == 409 and decide(r, "accept", q2, 1)[0] == 409, "stale tab"
+    assert decide(r, "accept", q2, 2)[0] == 200 and read(r, r.guest_token)["accepted"]
+
+@case
+def an_open_offer_cannot_be_replaced_until_decided_or_expired():
+    r = room(); q1, _ = quote(r); assert quote(r)[1][0] == 409
+    expire(r); state = read(r, r.owner_token); assert not state["fresh"] and not state["accepted"]
+    assert decide(r, "accept", q1, 1)[0] == 409 and decide(r, "decline", q1, 1)[0] == 409, "expired offers take no decision"
+    q2, (status, sent) = quote(r); assert status == 200 and sent["revision"] == 2
+    assert decide(r, "accept", q1, 1)[0] == 409, "the expired offer stays unusable from a stale tab"
+    assert decide(r, "accept", q2, 2)[0] == 200
+
+@case
+def roles_and_wallets_are_enforced():
+    r = room(); stranger = Wallet(); q, _ = quote(r)
+    assert decide(r, "accept", q, 1, token=r.guest_token)[0] == 403, "the guest link cannot accept"
+    assert decide(r, "decline", q, 1, token=r.guest_token)[0] == 403, "the guest link cannot decline"
+    assert decide(r, "accept", q, 1, wallet=stranger)[0] == 403 and decide(r, "accept", q, 1, wallet=r.guest)[0] == 403, "only the creator wallet decides"
+    assert not read(r, r.owner_token)["accepted"]
+    forged = dict(r.owner.proof(r.id, "decline", q)); assert call("accept", r.id, r.owner_token, quote=q, revision=1, **forged)[0] == 403, "a decline signature is not an acceptance"
+    assert quote(r, token=r.owner_token)[1][0] == 403, "the owner link cannot quote"
+    assert decide(r, "decline", q, 1)[0] == 200
+    assert quote(r, wallet=stranger)[1][0] == 403, "the seat stays with the first trader wallet"
+    assert quote(r, wallet=r.owner)[1][0] == 403, "the creator cannot trade with themself"
+    other = room(); assert quote(other, wallet=other.owner)[1][0] == 403
+    stale = dict(r.guest.proof(r.id, "quote", "x")); stale["timestamp"] = str(int(time.time()) - 600)
+    assert call("quote", r.id, r.guest_token, quote=blob(), **stale)[0] == 403
+
+@case
+def public_quantities_are_checked_exactly():
+    def listed(qty):
+        r = secrets.token_hex(16); o, g, terms, key, w = secrets.token_hex(32), secrets.token_hex(32), blob(), secrets.token_urlsafe(32), Wallet()
+        return call("create", r, owner=sha(o), guest=sha(g), terms=terms, public=True, side="Sell", qty=qty, roomKey=key,
+                    **w.proof(r, "create", terms + sha(o) + sha(g) + "|public|Sell|" + qty + "|" + key))[0]
+    assert listed("1000") == 200 and listed("0.000001") == 200
+    assert listed("0") == 400 and listed("0.000000") == 400 and listed("0.0000001") == 400 and listed("1,000") == 400 and listed("1e3") == 400
+
+print(len(done), "room API tests passed")

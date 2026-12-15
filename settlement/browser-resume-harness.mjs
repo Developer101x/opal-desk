@@ -1,0 +1,123 @@
+// Two isolated browser contexts with the local disposable Devnet wallets, for interrupted-swap tests.
+// `serve` maps a served file name to a local path, so unreleased client code runs on the
+// deployed origin against the deployed room API and Devnet relay. `localRooms` is the address of
+// a locally served api/rooms.py (see local-rooms-api.py): it then stores the swap parts, and room
+// creation, quotes and acceptance are mirrored to it, so an unreleased room API is exercised while
+// the deployment stays untouched.
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import http from 'node:http';
+import {getAddressEncoder,getTransactionDecoder,getTransactionEncoder} from '@solana/kit';
+const {chromium}=await import(process.env.OPAL_PLAYWRIGHT||'playwright');
+// OPAL_ORIGIN points the tests at another deployment of the same room, for example a Vercel preview.
+export const origin=process.env.OPAL_ORIGIN||'https://opal-desk-preview.vercel.app';
+const python=process.env.OPAL_PYTHON||'python3';
+const walletFile=process.env.OPAL_TEST_SIGNER||new URL('./devnet-v2-wallet.py',import.meta.url).pathname;
+const signer=(name,action,input)=>execFileSync(python,[walletFile,name,action],{input}).toString().trim();
+export const openBrowser=()=>chromium.launch({channel:'chrome',headless:true});
+
+export async function openWallet(browser,name,{serve={},localRooms}={}){
+ const address=signer(name,'address');
+ const context=await browser.newContext({permissions:['clipboard-read','clipboard-write'],...(process.env.OPAL_VIEWPORT?{viewport:{width:Number(process.env.OPAL_VIEWPORT.split('x')[0]),height:Number(process.env.OPAL_VIEWPORT.split('x')[1])},deviceScaleFactor:2}:{})});
+ const stats={swapSignatures:0,ownSignatures:0,sends:[],dialogs:[]};
+ for(const [file,path] of Object.entries(serve))
+  await context.route(url=>url.origin===origin&&url.pathname==='/'+file,route=>route.fulfill({
+   contentType:file.endsWith('html')?'text/html':file.endsWith('css')?'text/css':'text/javascript',body:readFileSync(path)}));
+ if(localRooms)await context.route(url=>url.origin===origin&&url.pathname==='/api/rooms',async route=>{
+  const request=route.request(),body=request.postData()||'',search=new URL(request.url()).search;
+  const local=()=>new Promise((resolve,reject)=>{
+   const target=new URL(localRooms+'/api/rooms'+search),headers={Host:new URL(origin).host,Origin:origin,'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)};
+   if(request.headers().authorization)headers.Authorization=request.headers().authorization;
+   const call=http.request({hostname:target.hostname,port:target.port,path:target.pathname+target.search,method:'POST',headers},response=>{
+    let text='';response.on('data',chunk=>text+=chunk);response.on('end',()=>resolve({status:response.statusCode,body:text}));});
+   call.on('error',reject);call.end(body);
+  });
+  if(search==='?flow=swap'){const result=await local();return route.fulfill({status:result.status,contentType:'application/json',body:result.body});}
+  const response=await route.fetch();
+  if(response.ok()&&['create','quote','accept'].includes(JSON.parse(body).action)){
+   const result=await local();if(result.status!==200)console.log('Local room API disagreed on',JSON.parse(body).action,result.status,result.body);
+  }
+  return route.fulfill({response});
+ });
+ const guard=frame=>{if(new URL(frame.url()).origin!==origin)throw Error('Wrong origin');};
+ await context.exposeBinding('testSign',({frame},payload)=>{guard(frame);return Array.from(Buffer.from(signer(name,'sign',Buffer.from(payload)),'base64'));});
+ await context.exposeBinding('signDevnetTx',({frame},payload)=>{
+  guard(frame);
+  const tx=getTransactionDecoder().decode(Uint8Array.from(payload));
+  if(!Object.hasOwn(tx.signatures,address))throw Error('Unexpected signer');
+  stats[Object.keys(tx.signatures).length===2?'swapSignatures':'ownSignatures']++;
+  const sig=Buffer.from(signer(name,'sign',Buffer.from(tx.messageBytes)),'base64');
+  return Array.from(getTransactionEncoder().encode({...tx,signatures:{...tx.signatures,[address]:sig}}));
+ });
+ await context.addInitScript(({address,pub,strict})=>{
+  const account={address,publicKey:Uint8Array.from(pub)};
+  window.solana={connect:async()=>{},publicKey:{toBytes:()=>account.publicKey,toString:()=>address},signMessage:async m=>{if(strict&&m[0]===0xff)throw Error('You cannot sign solana transactions using sign message');return {signature:Uint8Array.from(await window.testSign(Array.from(m)))};}};
+  const wallet={accounts:[account],features:{'solana:signTransaction':{async signTransaction({transaction}){
+   return [{signedTransaction:Uint8Array.from(await window.signDevnetTx(Array.from(transaction)))}];}}}};
+  window.addEventListener('wallet-standard:app-ready',e=>e.detail.register(wallet));
+ },{address,pub:Array.from(getAddressEncoder().encode(address)),strict:process.env.OPAL_WALLET_LIKE==='phantom'});
+ const page=await context.newPage();
+ page.on('pageerror',e=>console.log(name,'page error',e.message));
+ page.on('request',r=>{const body=r.url()==='https://api.devnet.solana.com/'&&r.postData();if(body&&body.includes('"sendTransaction"'))stats.sends.push(JSON.parse(body).params[0]);});
+ // A deposit prompt is only accepted when the scenario asks for one.
+ page.on('dialog',async d=>{stats.dialogs.push(d.message());await (stats.allowDeposit&&d.message().startsWith('Deposit ')?d.accept():d.dismiss());});
+ // The page now asks in its own panel. Same rule: accepted only when the scenario asks for one.
+ await page.exposeFunction('opalDepositPrompt',async message=>{stats.dialogs.push(message);await stats.onPrompt?.(message);return !!(stats.allowDeposit&&message.startsWith('Deposit ')||stats.allowWithdraw&&message.startsWith('Withdraw '));});
+ // The single steps this test presses sit in a closed section below the guided button.
+ await page.addInitScript(()=>{let asked='';setInterval(async()=>{
+   const manual=document.getElementById('manual');if(manual&&!manual.open&&!window.opalKeepManualClosed)manual.open=true;
+   const panel=document.getElementById('depositConfirm');if(!panel||panel.hidden){asked='';return;}
+   const message=document.getElementById('depositConfirmText').textContent;if(asked===message)return;asked=message;
+   document.getElementById(await window.opalDepositPrompt(message)?'depositYes':'depositNo').click();},150);});
+ return {name,address,page,stats,context};
+}
+export const text=(w,id)=>w.page.locator('#'+id).textContent();
+// Clicks a step and returns what the participant sees once the click has been handled.
+export async function step(w,id,timeout=110000){
+ if(await w.page.locator('#'+id).isDisabled()){console.log(w.name,id,'→ not available now');return {disabled:true,error:'',status:''};}
+ const shown=await w.page.evaluate(()=>{document.querySelector('#error').textContent='';document.querySelector('#swapStatus').textContent='';return document.querySelector('#steps').dataset.shown;});
+ await w.page.locator('#'+id).click({timeout:10000});
+ await w.page.waitForFunction(id=>document.querySelector('#error').textContent||(id==='bindWallet'?!document.querySelector('#steps').hidden:
+  document.querySelector('#swapStatus').textContent&&!document.querySelector('#swapStatus').textContent.endsWith('…')),id,{timeout});
+ const result={error:await text(w,'error'),status:await text(w,'swapStatus')};
+ // The page then refreshes which step is open; wait for that so the next click sees it.
+ await w.page.waitForFunction(shown=>document.querySelector('#steps').dataset.shown!==shown,shown,{timeout:20000}).catch(()=>{});
+ console.log(w.name,id,'→',result.error?'ERROR '+result.error:result.status||'ok');
+ return result;
+}
+// What the participant is told to do next, and which steps are open.
+export async function view(w){
+ const v=await w.page.evaluate(()=>({next:document.querySelector('#swapNext')?.textContent,open:['register','deposit','prepare','authorize','settle'].filter(id=>!document.getElementById(id).disabled)}));
+ console.log(w.name,'sees:',v.next||'(setup)','· open steps:',v.open.join(', ')||'none');return v;
+}
+export async function reconnect(w){await reload(w);await step(w,'bindWallet');return view(w);}
+export async function reload(w){await w.page.reload();await w.page.locator('#settlement').waitFor({timeout:30000});}
+// Opens an invite room in which `seller` sells TECH to `buyer`; the buyer owns the room.
+// `total` is the exact SOL total for the whole block, as the invited trader types it.
+export async function agreeQuote(buyer,seller,{qty='10',total='0.001'}={}){
+ const invitation=await openRoom(buyer,{side:'Buy',qty});
+ await seller.page.goto(invitation);
+ await sendTotal(seller,total);
+ await decide(buyer,'accept');
+ await seller.page.locator('#settlement').waitFor({timeout:30000});
+ for(const w of [buyer,seller])console.log(w.name,await text(w,'delivery'));
+}
+// Creates an invite-only room as `owner` and returns the copied trader invitation.
+export async function openRoom(owner,{side,qty}){
+ const o=owner.page;
+ await o.goto(origin+'/desk.html');await o.locator('#disconnect').waitFor({timeout:20000});
+ await o.check('input[name=side][value='+side+']');await o.fill('#qty',qty);if(!await o.inputValue('#askTotal'))await o.fill('#askTotal','0.035');await o.locator('#createButton').click();
+ await o.locator('#invite').waitFor({timeout:30000});await o.locator('#invite').click();await o.waitForFunction(()=>document.querySelector('#copied').textContent);
+ return o.evaluate(()=>navigator.clipboard.readText());
+}
+// The invited trader types a total, reviews it and signs it.
+export async function sendTotal(guest,total){
+ const g=guest.page;
+ await g.locator('#bid').waitFor({timeout:30000});await g.fill('#bid',total);await g.locator('#reviewButton').click();
+ await g.locator('#send').click();await g.locator('#offer').waitFor({state:'hidden',timeout:30000});
+}
+// The owner accepts or declines the offer on screen.
+export async function decide(owner,action){
+ await owner.page.locator('#'+action).waitFor({timeout:30000});await owner.page.locator('#'+action).click();
+ await owner.page.locator('#decision').waitFor({state:'hidden',timeout:30000});
+}

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#060607">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.devnet.solana.com https://d3gbdb0egjwcw9.cloudfront.net; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Quote room · Opal Desk</title>
+<link rel="icon" href="/brand/opal-x-salt-avatar.png">
+<link rel="stylesheet" href="/preview/preview.css?v=12">
+<link rel="stylesheet" href="/room.css?v=2">
+<script defer src="/amounts.js?v=1"></script>
+<script defer src="/wallet.js?v=2"></script>
+<script defer src="/room.js?v=21"></script>
+</head>
+<body class="room-live">
+<a class="skip" href="#view">Skip to content</a>
+<header class="bar" id="bar">
+  <a class="brand" href="/" aria-label="Opal Desk, start">
+    <img src="/brand/opal-x-salt-avatar.png" width="32" height="32" alt="">
+    <span>Opal<i>Desk</i></span>
+  </a>
+  <span class="demo-tag live-tag">Devnet</span>
+  <nav id="menu" aria-label="Main">
+    <a href="/#/projects">Projects</a>
+    <a href="/#/blocks">Blocks</a>
+    <a href="/#/settled">Settled swaps</a>
+    <a href="/#/launch">Launch</a>
+    <a href="/#/docs">Docs</a>
+    <a href="/desk.html" aria-current="page" id="newRoom">Quote room</a>
+  </nav>
+  <a class="x-link" href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer" aria-label="Opal Desk on X, @OpalDeskApp">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.71 7.67L22 21h-6.18l-4.84-6.33L5.44 21H2.37l7.18-8.2L2 3h6.34l4.37 5.78L17.75 3Zm-1.08 16.17h1.7L7.4 4.74H5.58l11.09 14.43Z"/></svg>
+  </a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu"><span></span><span></span></button>
+</header>
+
+<main id="view" class="flow" tabindex="-1"><div class="wrap">
+  <div class="flow-head"><p class="eyebrow">Live on Solana Devnet · test assets only · no real funds</p><a class="btn quiet" href="/#/docs">Room guide</a></div>
+  <div class="desk">
+    <div class="desk-intro">
+      <p class="eyebrow" id="kicker">Private quote room</p>
+      <h1 id="heading">Sell a tech.fun coin you hold for SOL.</h1>
+      <p class="lede" id="lead">Choose the coin, the quantity and your asking total in SOL. One other wallet takes that price or names another. You accept or decline. Nothing moves until both wallets sign the same swap.</p>
+      <dl class="rows" id="facts" hidden></dl>
+      <details class="who-sees"><summary>Who can see what</summary>
+        <p>Anyone with a room link can read its terms and act in that role. Send your counterparty only the copied trader invitation and keep your own link private. For listed requests Opal stores the room key and can read the offer. The service stores the public wallet addresses of both sides and sees activity, timing and encrypted messages.</p>
+        <p>Accepting locks the terms. It is not a payment. Deposits into your private balance are public on Solscan. The final swap moves both payments together.</p>
+        <p><a href="/#/docs">Room guide</a> · <a href="/#/docs/security">Security basics</a> · <a href="/#/docs/privacy">Privacy policy</a></p>
+      </details>
+    </div>
+
+    <section class="desk-card" aria-label="Room">
+      <div id="status" class="room-status" role="status" aria-live="polite" hidden><h2 id="outcome"></h2><p id="detail"></p><p id="deadline" class="deadline-line"></p></div>
+      <div id="pathBox" hidden><p class="tip" id="pathLead"></p><ol class="path-list" id="path" aria-label="What happens next"></ol></div>
+
+      <form id="create" novalidate>
+        <input type="radio" name="side" value="Sell" checked hidden>
+        <fieldset class="coin-choice" id="coins"><legend>Which coin do you offer?</legend></fieldset>
+        <p class="tip" id="solHeld" role="status"></p>
+        <p class="tip">Opal trades coins launched on tech.fun. Only a wallet that holds a coin opens an offer, for at most what it holds. Everyone else buys by answering an offer.</p>
+        <p class="tip" id="holding" role="status"></p>
+        <p class="inline-error" id="sideError" role="alert"></p>
+        <label class="entry" for="qty"><span id="qtyLabel">Quantity</span><input id="qty" inputmode="decimal" autocomplete="off" placeholder="1000" aria-describedby="qtyError"></label>
+        <p class="inline-error" id="qtyError" role="alert"></p>
+        <label class="check" id="privateHeldBox" hidden><input type="checkbox" id="privateHeld"> <span>The rest is already in my private Opal balance. Opal can only read that inside a room, and checks it before the swap.</span></label>
+        <label class="entry" for="askTotal">Your asking total in SOL<span class="amount-affix"><input id="askTotal" inputmode="decimal" autocomplete="off" placeholder="0.011" aria-describedby="askError refLine"><i>SOL total</i></span></label>
+        <p class="inline-error" id="askError" role="alert"></p>
+        <p class="tip" id="refLine" role="status"></p>
+        <label class="entry" for="visibility">Who can answer<select id="visibility"><option value="private">Invite only, one person with your link</option><option value="public">Public offer board, first wallet to take it</option></select></label>
+        <p class="tip" id="publicNotice" hidden>Anyone can see your side and quantity. The first other wallet to take this request can answer it. For public offers Opal stores the room key to admit that trader and can read the offer.</p>
+        <p class="intent-line" id="intent" hidden></p>
+      </form>
+
+      <div id="claimOffer" hidden><p>Take this public Devnet request to enter the room and name your total in SOL. Taking it signs a message with your wallet and moves no funds.</p></div>
+
+      <div id="takeBox" hidden><button class="btn dark wide" id="takeAsk" type="button"></button>
+        <p class="tip">One click sends this total as your offer. Your wallet signs a message. It moves no funds. When the seller accepts, this page continues with your payment setup and your wallet asks you to unlock your private balance.</p></div>
+      <form id="offer" novalidate hidden>
+        <h2 id="ask"></h2>
+        <label class="entry" for="bid"><span id="bidLabel">Your total offer in SOL</span><span class="amount-affix"><input id="bid" inputmode="decimal" autocomplete="off" placeholder="0.035" aria-describedby="bidError unit"><i>SOL total</i></span></label>
+        <p class="inline-error" id="bidError" role="alert"></p>
+        <output class="unit-line" id="unit" for="bid"></output>
+        <p class="tip" id="funding"></p>
+        <button class="btn dark" id="reviewButton">Review offer</button>
+      </form>
+      <div id="review" class="bid-review" hidden><h2>Check your offer</h2><p id="reviewText"></p><dl class="rows" id="reviewRows"></dl>
+        <p class="tip">Sending asks your wallet to sign a message. It moves no funds. The other side has five minutes to accept or decline.</p>
+        <div class="actions"><button class="btn dark" id="send" type="button">Sign and send offer</button><button class="btn quiet" id="edit" type="button">Edit amount</button></div></div>
+
+      <div id="decision" class="actions" hidden><button class="btn dark" id="accept" type="button">Accept offer</button><button class="btn quiet" id="decline" type="button">Decline</button></div>
+      <p class="tip" id="decisionHint" hidden>Accepting locks these terms and asks your wallet to sign a message. It is not a payment. This page then continues with your payment setup, where your wallet asks you to unlock your private balance and you confirm your deposit. Declining moves nothing.</p>
+
+      <div id="inviteBox" hidden><button class="btn quiet" id="invite" type="button">Copy trader invitation</button><small id="copied" role="status"></small>
+        <p class="tip">Send only this copied link. The address in your browser bar is your own owner link and must stay with you.</p></div>
+
+      <div id="wallet" class="wallet-box">
+        <h2 id="walletTitle">Wallet</h2>
+        <div id="walletOff"><p id="walletWhy" class="tip">Connect the wallet you will trade with. Connecting only shares your public address.</p><div class="actions" id="walletChoices"></div><div id="walletNone" hidden>
+          <p class="tip">No Solana wallet was found in this browser. On a computer, install Phantom or Solflare, set it to Devnet and reload. On a phone, open this page inside your wallet app's browser.</p>
+          <button class="btn quiet" id="copyHere" type="button">Copy this page's link</button><small id="copiedHere" role="status"></small>
+          <p class="tip">Paste the link in the browser tab of Phantom or Solflare. Your invitation and role travel with the link, so treat it like a key.</p></div></div>
+        <div id="walletOn" hidden><dl class="rows" id="walletRows"></dl><div class="actions"><button class="btn quiet" id="recheck" type="button">Read balances again</button><button class="btn quiet" id="disconnect" type="button">Use another wallet</button></div></div>
+      </div>
+
+      <button class="btn dark wide" id="createButton" type="button" hidden>Sign room request</button>
+      <button class="btn dark wide" id="claimButton" type="button" hidden>Sign and take this offer</button>
+      <p class="tip" id="createHint" hidden>Signing proves the request comes from your wallet. It moves no funds.</p>
+
+      <div id="settlement" hidden>
+        <h2>Settle on Devnet</h2><p id="delivery"></p>
+        <p class="tip">Mint to check: <code id="mintCheck">Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4</code>. Registering, depositing into your own private balance and signing the shared swap are three separate wallet approvals, each shown in your wallet. The buyer signs the swap first.</p>
+        <ol class="stage-list" id="stages" aria-label="Settlement status"><li data-stage="setup">Set up payments</li><li data-stage="buyer">Waiting for buyer signature</li><li data-stage="seller">Waiting for seller signature</li><li data-stage="submitted">Submitted</li><li data-stage="finalized">Finalized</li></ol>
+        <button class="btn dark wide" id="advance" type="button">Connect and set up my payment</button>
+        <p class="tip" id="advanceHint">One click takes you through setup. Your wallet asks for two messages that unlock your private balance, a one-time registration if this wallet is new, and the deposit you still need. You confirm the deposit amount on this page first.</p>
+        <small id="boundWallet" role="status"></small>
+        <div id="steps" hidden><p class="tip">Keep this page open until the swap is final. Once the buyer signs, the seller has about a minute to sign the same swap. If that minute passes, nothing moves and the buyer signs again.</p><p id="swapNext" role="status"></p>
+                    <div id="depositConfirm" class="confirm-row" hidden><p id="depositConfirmText" role="status"></p><div class="confirm-actions"><button class="btn dark" id="depositYes" type="button">Deposit now</button><button class="btn quiet" id="depositNo" type="button">Cancel</button></div></div>
+          <p id="swapStatus" role="status"></p></div>
+        <details class="manual" id="manual"><summary>Do it step by step</summary>
+          <p class="tip">The same actions, one at a time. Use these to repeat a single step.</p>
+          <div class="steps-grid"><button class="btn quiet" id="bindWallet" type="button">Connect my settlement wallet</button><button class="btn quiet" id="register" disabled>Register private wallet on Devnet</button><button class="btn quiet" id="deposit" disabled>Deposit missing amount</button><button class="btn quiet" id="prepare" disabled>Verify and prepare payment</button><button class="btn quiet" id="authorize" disabled>Sign shared swap</button><button class="btn quiet" id="settle" disabled>Confirm and show private balance</button></div></details>
+        <div id="receipt" class="receipt-card" hidden><h2>Swap finalized on Devnet</h2><p id="receiptMine"></p><dl class="rows" id="receiptRows"></dl><p class="tip" id="receiptNote"></p>
+          <button class="btn dark" id="withdraw" type="button">Withdraw to my wallet</button>
+          <p class="tip">What you received stays in your private Opal balance until you withdraw it. A withdrawal sends it to your public wallet, where it shows up in Phantom. That transfer is visible on-chain.</p><p id="withdrawStatus" role="status"></p></div>
+        <button class="btn quiet" id="networkCheck" type="button">Check Devnet connection</button><small id="networkResult" role="status"></small>
+      </div>
+      <p id="error" role="alert"></p>
+    </section>
+  </div>
+</div></main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-brand">
+      <a class="brand" href="/"><img src="/brand/opal-x-salt-avatar.png" width="32" height="32" alt=""><span>Opal<i>Desk</i></span></a>
+      <p>Private quote rooms for token blocks, built for the tech.fun community.</p>
+    </div>
+    <nav aria-label="Product"><h2>Product</h2><a href="/desk.html">Open a room on Devnet</a><a href="/#/blocks">Open offers</a><a href="/#/projects">Projects</a><a href="/#/settled">Settled swaps</a></nav>
+    <nav aria-label="Docs"><h2>Docs</h2><a href="/#/docs">Room guide</a><a href="/#/docs/security">Security basics</a><a href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer">X profile</a></nav>
+    <nav aria-label="Policies"><h2>Policies</h2><a href="/#/docs/policies">Website policies</a><a href="/#/docs/privacy">Privacy policy</a><a href="/#/docs/cookies">Cookie policy</a><a href="/#/docs/terms">Terms of use</a></nav>
+  </div>
+  <p class="foot-note">This room runs on Solana Devnet with test assets. It is a separate deployment. The tech.fun integration is planned, not live.</p>
+  <p class="wordmark" aria-hidden="true">Opal Desk</p>
+</footer>
+</body>
+</html>

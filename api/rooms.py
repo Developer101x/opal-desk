@@ -1,0 +1,455 @@
+"""Capability-authorized, encrypted RFQs. No wallet custody or settlement."""
+import secrets
+import time
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+import hashlib
+import json
+import os
+import re
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import urlencode, urlsplit
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import psycopg
+from psycopg.rows import dict_row
+
+
+class Problem(Exception):
+    def __init__(self, status, message):
+        self.status = status
+        super().__init__(message)
+
+
+DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+SHIELDED_POOL = "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
+
+
+def settlement_network():
+    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    if not api_key:
+        return {"network": "unconfigured"}
+    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+    requests = [
+        {"id": 1, "method": "getGenesisHash"},
+        {"id": 2, "method": "getAccountInfo", "params": [SHIELDED_POOL,
+            {"commitment": "confirmed", "encoding": "base64", "dataSlice": {"offset": 0, "length": 0}}]}
+    ]
+    body = json.dumps([dict(item, jsonrpc="2.0") for item in requests]).encode()
+    request = Request(endpoint, data=body, headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=5) as response:
+            by_id = {r["id"]: r["result"] for r in json.load(response)}
+        account = by_id[2]["value"]
+        if by_id[1] == DEVNET_GENESIS and account and account["executable"] is True:
+            return privacy_services(api_key)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {"network": "unverified"}
+
+
+# The real TECH token on Solana mainnet. Only its public market price is read, as a reference
+# for pricing test blocks. Nothing is sent to or signed for mainnet.
+REFERENCE_MINTS = {"tech": "7tbuLDPa5RFZcZDPRrJG3PaaDw2g5LEpiawkHhPDtech",
+    "bopzop": "2woXqTQ8GwzwRvheTKYpuJGHFfufxNm4sPDSg6UWyfoX", "mermail": "B7e4nEFFZcPj5i1E3pg8HNfm4LFucAUNVQZ82Yd3tech"}
+_reference = {}
+
+
+def reference_price(coin):
+    REFERENCE_MINT = REFERENCE_MINTS.get(coin)
+    if not REFERENCE_MINT:
+        raise Problem(400, "Unknown coin.")
+    cached = _reference.get(coin)
+    if cached and time.time() - cached["at"] < 60:
+        return cached
+    request = Request("https://api.dexscreener.com/latest/dex/tokens/" + REFERENCE_MINT,
+        headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0 (compatible; price-reader)"})
+    try:
+        with urlopen(request, timeout=6) as response:
+            pairs = json.load(response).get("pairs") or []
+        pairs = [p for p in pairs if p.get("chainId") == "solana" and p["baseToken"]["address"] == REFERENCE_MINT
+            and p["quoteToken"]["symbol"] == "SOL" and re.fullmatch(r"\d{1,9}(\.\d{1,18})?", str(p.get("priceNative", "")))]
+        best = max(pairs, key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0))
+        value = {"price": str(best["priceNative"]), "dex": re.sub(r"[^a-z0-9 -]", "", str(best["dexId"]).lower())[:24],
+            "liquidityUsd": int(float((best.get("liquidity") or {}).get("usd") or 0)), "at": int(time.time()),
+            "mint": REFERENCE_MINT, "source": "DexScreener"}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Problem(503, "Reference price unavailable.")
+    _reference[coin] = value
+    return value
+
+
+def settlement_status(signatures):
+    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    if not api_key:
+        raise Problem(503, "Devnet lookup unavailable. Please retry.")
+    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+    requests = [{"jsonrpc": "2.0", "id": 1, "method": "getGenesisHash"},
+        {"jsonrpc": "2.0", "id": 2, "method": "getSignatureStatuses",
+            "params": [signatures, {"searchTransactionHistory": True}]}]
+    request = Request(endpoint, data=json.dumps(requests).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=8) as response:
+            by_id = {r["id"]: r["result"] for r in json.load(response)}
+        if by_id[1] != DEVNET_GENESIS:
+            raise ValueError
+        value = by_id[2]["value"]
+        if not isinstance(value, list) or len(value) != len(signatures):
+            raise ValueError
+        return {"value": [None if item is None else {"slot": item["slot"], "err": item["err"],
+            "confirmationStatus": item["confirmationStatus"]} for item in value]}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Problem(503, "Devnet lookup unavailable. Please retry.")
+
+
+# Swaps that finalized on Devnet before the service kept a list, checked by hand on chain:
+# two signers, the Privacy Rings program, no error. Signature and block time only.
+SEED_SETTLED = [
+    ("5BT3otZNCvBqVPHCARCXmmoFBNXMRXmSdGgoZYZKntsoWCSrghkAnprxwYRB1VL17yqb3eJykHW5Za2qp7zCHjru", 1797207490),
+    ("32nX8WuYzkMjYciddt5UmTTUaWm8RiBz5YLVKLp3sb1hRG5pu67oSjVTMfn6nT26yB4nDaDhcPBpgo27NS1knV3j", 1797266162),
+    ("vmgEyRVEyyQN9HktKnGXw8C3AKiA1rXbwx4VWqsja3d2AXAvFCPFrYKUPhpbr2DjRnJtd5KVwbhzP3HkwPzBcFP", 1797333705),
+    ("4wRBruDn5EHuGfiF8uQHpcBA3f45NVKQ5HDkpcLVJUCyceEX5Ztc2DeCssG1jy363QXvdwsc13iHiz37UhXdSJdN", 1797337941),
+    ("3Pqc9tG2Km7FYq3Kt2jLK8Py9EJADirukr4w6TuGid5P36a6XYKuhu7zW9Qho9tJKNi8Ftqd3CDaEpJKqJYaRwP7", 1797340916),
+    ("3NoXhjKJbcNShp6vqJmA4RHDqkGHk3M7t8XCbhLy5rCp9VNHhXCKnWNNM2Q3ascVhSYivuqzGsmp5aiNNXD67wy5", 1797341073),
+    ("55eFRWJD8pLUJcNrpYBjfk2j6876YoA2EhNESpMXHvjV8AQLCDNaMmskCFTrMLzYiedbths1pBLUGwEojdkoNVzb", 1797341264),
+]
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def base58_hex(text):
+    number = 0
+    for char in text:
+        number = number * 58 + _B58.index(char)
+    return number.to_bytes(32, "big").hex()
+
+
+def settled_swap(signature, wallets):
+    """Block time of a finalized swap signed by exactly these two wallets through the pool, else None."""
+    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    if not api_key:
+        return None
+    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+    body = {"jsonrpc": "2.0", "id": 1, "method": "getTransaction", "params": [signature,
+        {"commitment": "finalized", "maxSupportedTransactionVersion": 1, "encoding": "json"}]}
+    request = Request(endpoint, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=8) as response:
+            result = json.load(response)["result"]
+        message = result["transaction"]["message"]
+        keys = message["accountKeys"]
+        loaded = result["meta"].get("loadedAddresses") or {}
+        signers = {base58_hex(key) for key in keys[:message["header"]["numRequiredSignatures"]]}
+        every = keys + list(loaded.get("writable") or []) + list(loaded.get("readonly") or [])
+        if result["meta"]["err"] is None and signers == set(wallets) and SHIELDED_POOL in every:
+            return int(result["blockTime"])
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        pass
+    return None
+
+
+def privacy_services(api_key):
+    # Fixed endpoint and public test address. Never forward room terms or wallet IDs.
+    root = "https://devnet.helius-rpc.com/v1/spr/"
+    method = "getUserRecords"
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
+                       "params": {"owners": ["11111111111111111111111111111111"]}}).encode()
+    calls = {
+        "indexer": Request(root + method + "?" + urlencode({"api-key": api_key}),
+                           data=body, headers={"Content-Type": "application/json"}),
+        "prover": Request(root + "attestation?" + urlencode({"api-key": api_key,
+                                                             "nonce": secrets.token_hex(32)}))
+    }
+    states = {}
+    for service, request in calls.items():
+        try:
+            with urlopen(request, timeout=5) as response:
+                data = json.loads(response.read(256 * 1024))
+            if service == "indexer":
+                valid = isinstance(data.get("result", {}).get("records"), list)
+            else:
+                # The signing client must independently verify evidence against the Devnet policy.
+                valid = bool(data.get("evidence") and data.get("hpke_public_key"))
+            states[service] = "reachable" if valid else "unexpected response"
+        except HTTPError as exc:
+            states[service] = "HTTP " + str(exc.code)
+        except (OSError, ValueError, TypeError, AttributeError):
+            states[service] = "unavailable"
+    return {"network": "pool_verified", **states}
+
+
+def field(data, name, pattern):
+    value = data.get(name)
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+        raise Problem(400, "Invalid " + name)
+    return value
+
+
+def verified_wallet(data, host, payload):
+    wallet = field(data, "wallet", r"[a-f0-9]{64}")
+    stamp = field(data, "timestamp", r"[0-9]{10}")
+    signature = field(data, "signature", r"[a-f0-9]{128}")
+    if abs(time.time() - int(stamp)) > 120:
+        raise Problem(403, "Signature expired. Sign again.")
+    commitment = hashlib.sha256(payload.encode()).hexdigest()
+    message = "\n".join(["Opal Desk | Devnet quote only | No transfer",host,data["id"],
+                         data["action"],wallet,stamp,commitment])
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(wallet)).verify(bytes.fromhex(signature),message.encode())
+    except InvalidSignature:
+        raise Problem(403, "Wallet signature could not be verified.")
+    return wallet
+
+
+def run(db, data, auth, host):
+    action = data.get("action")
+    if action == "reference_price":
+        return reference_price(data.get("coin", "tech"))
+    if action == "offers":
+        rows = db.execute("""SELECT o.room,o.side,o.qty,o.coin FROM opal_offers o
+            JOIN opal_rooms r ON r.id=o.room WHERE r.expires>now() AND o.claimed=false
+            ORDER BY r.expires DESC LIMIT 100""").fetchall()
+        return {"offers":rows}
+    if action == "settled":
+        # Public chain data only: signature and time. No wallets, coins or amounts are stored.
+        rows = db.execute("SELECT signature,settled FROM opal_settled ORDER BY settled DESC LIMIT 100").fetchall()
+        seen = {r["signature"] for r in rows}
+        swaps = [{"signature":r["signature"],"at":r["settled"]} for r in rows]
+        swaps += [{"signature":s,"at":t} for s,t in SEED_SETTLED if s not in seen]
+        swaps.sort(key=lambda swap: -swap["at"])
+        return {"swaps":swaps[:100]}
+    room = field(data, "id", r"[a-f0-9]{32}")
+    if action == "claim":
+        if not re.fullmatch(r"Bearer [a-f0-9]{64}",auth):
+            raise Problem(403,"Missing claimant credential.")
+        guest = hashlib.sha256(auth[7:].encode()).hexdigest()
+        trader = verified_wallet(data,host,guest)
+        offer = db.execute("""SELECT o.*,s.creator,s.trader,r.guest_hash FROM opal_offers o
+            JOIN opal_rooms r ON o.room=r.id JOIN opal_signers s ON s.room=r.id
+            WHERE r.id=%s AND r.expires>now() FOR UPDATE""",(room,)).fetchone()
+        if not offer or trader==offer["creator"]:
+            raise Problem(403,"A separate wallet must take an open offer.")
+        if offer["claimed"] and (guest!=offer["guest_hash"] or trader!=offer["trader"]):
+            raise Problem(409,"Another trader already took this offer.")
+        db.execute("UPDATE opal_offers SET claimed=true WHERE room=%s",(room,))
+        db.execute("UPDATE opal_signers SET trader=%s WHERE room=%s",(trader,room))
+        db.execute("UPDATE opal_rooms SET guest_hash=%s WHERE id=%s",(guest,room))
+        return {"key":offer["room_key"]}
+    if action == "create":
+        owner = field(data, "owner", r"[a-f0-9]{64}")
+        guest = field(data, "guest", r"[a-f0-9]{64}")
+        terms = field(data, "terms", r"[A-Za-z0-9_-]{40,1600}")
+        listing = ""
+        if data.get("public") is True:
+            side = field(data,"side",r"Buy|Sell")
+            qty = field(data,"qty",r"(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,6})?")
+            # Exact check in base units (6 decimals). No floating point.
+            whole, _, fraction = qty.partition(".")
+            if int(whole + fraction.ljust(6, "0")) <= 0:
+                raise Problem(400,"Enter a positive quantity.")
+            room_key = field(data,"roomKey",r"[A-Za-z0-9_-]{43}")
+            listing = "|public|" + side + "|" + qty + "|" + room_key
+            # The coin is part of what the creator signs. Requests without one are TECH, as before.
+            coin = "tech"
+            if data.get("coin") is not None:
+                coin = field(data,"coin",r"tech|bopzop|mermail|digitaldon")
+                listing += "|" + coin
+        creator = verified_wallet(data, host, terms + owner + guest + listing)
+        if owner == guest:
+            raise Problem(400, "Use independent credentials.")
+        db.execute("SELECT pg_advisory_xact_lock(724019)")
+        db.execute("DELETE FROM opal_rooms WHERE expires <= now()")
+        if db.execute("SELECT count(*) AS n FROM opal_rooms").fetchone()["n"] >= 5000:
+            raise Problem(429, "Room capacity reached.")
+        added = db.execute("""INSERT INTO opal_rooms(id,owner_hash,guest_hash,terms)
+           VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
+           (room, owner, guest, terms)).fetchone()
+        if not added:
+            raise Problem(409, "Room already exists.")
+        db.execute("INSERT INTO opal_signers(room,creator) VALUES (%s,%s)", (room,creator))
+        if listing:
+            db.execute("INSERT INTO opal_offers(room,side,qty,room_key,coin) VALUES(%s,%s,%s,%s,%s)",(room,side,qty,room_key,coin))
+        return {"created": True}
+    if not re.fullmatch(r"Bearer [a-f0-9]{64}", auth):
+        raise Problem(403, "Room unavailable.")
+    digest = hashlib.sha256(auth[7:].encode()).hexdigest()
+    row = db.execute("""SELECT *, deadline > now() AS fresh, now() AS now FROM opal_rooms
+        WHERE id=%s AND expires > now() AND %s IN(owner_hash,guest_hash) FOR UPDATE""",
+        (room, digest)).fetchone()
+    if not row:
+        raise Problem(403, "Room unavailable.")
+    owner = digest == row["owner_hash"]
+    signers = db.execute("SELECT creator,trader FROM opal_signers WHERE room=%s",(room,)).fetchone()
+    # Every quote is a new revision. A decision names the revision and the exact ciphertext it is
+    # about, so a stale tab cannot accept or decline an offer that expired or was replaced.
+    declined = row["declined"] is not None and row["declined"] == row["revision"]
+    if action == "quote" and not owner:
+        if row["accepted"]:
+            raise Problem(409, "This offer was already accepted. Reload the room.")
+        if row["fresh"] and not declined:
+            raise Problem(409, "Your current offer is still open. Wait for the decision or until it expires.")
+        quote = field(data, "quote", r"[A-Za-z0-9_-]{40,1600}")
+        if quote == row["quote"]:
+            raise Problem(409, "This offer was already sent.")
+        if signers:
+            trader = verified_wallet(data, host, quote)
+            if trader == signers["creator"] or signers["trader"] not in (None,trader):
+                raise Problem(403, "Use the original, separate trader wallet.")
+            db.execute("UPDATE opal_signers SET trader=%s WHERE room=%s", (trader,room))
+        db.execute("""UPDATE opal_rooms SET quote=%s, deadline=now()+interval '5 minutes',
+            revision=revision+1, declined=NULL WHERE id=%s""", (quote, room))
+        return {"quoted": True, "revision": row["revision"] + 1}
+    if action in ("accept", "decline") and owner:
+        same = row["quote"] is not None and row["quote"] == data.get("quote") and (
+            "revision" not in data or data["revision"] == row["revision"])
+        if not same:
+            raise Problem(409, "This offer was replaced. Reload to see the current one.")
+        # A repeated click or a retry returns the decision that already stands.
+        if row["accepted"]:
+            if action == "accept":
+                return {"accepted": True, "revision": row["revision"]}
+            raise Problem(409, "You already accepted this offer.")
+        if declined:
+            if action == "decline":
+                return {"declined": True, "revision": row["revision"]}
+            raise Problem(409, "You already declined this offer. Wait for a new one.")
+        if not row["fresh"]:
+            raise Problem(409, "This offer expired. Nothing was agreed.")
+        if signers and verified_wallet(data,host,row["quote"]) != signers["creator"]:
+            raise Problem(403, "Use the wallet that created this room.")
+        if action == "accept":
+            db.execute("UPDATE opal_rooms SET accepted=true WHERE id=%s", (room,))
+            return {"accepted": True, "revision": row["revision"]}
+        db.execute("UPDATE opal_rooms SET declined=revision WHERE id=%s", (room,))
+        return {"declined": True, "revision": row["revision"]}
+    if action in ("swap_read", "swap_publish"):
+        if not row["accepted"] or not signers or not signers["trader"]:
+            raise Problem(409, "Accept the quote first.")
+        role = "owner" if owner else "guest"
+        db.execute("""CREATE TABLE IF NOT EXISTS opal_swap_parts (
+            room text REFERENCES opal_rooms(id) ON DELETE CASCADE,
+            role text NOT NULL, phase text NOT NULL, payload text NOT NULL,
+            PRIMARY KEY(room,role,phase))""")
+        if action == "swap_publish":
+            # "signature/N" is a re-signed swap draft after an expired blockhash. Rounds open in
+            # order. The payments ("leg") stay fixed for the room, so only one round can settle.
+            phase = field(data, "phase", r"leg|receipt|signature(?:/(?:[1-9]|1[0-9]))?")
+            payload = field(data, "payload", r"[A-Za-z0-9_-]{40,64000}")
+            if "/" in phase:
+                earlier = int(phase[10:]) - 1
+                if not db.execute("SELECT 1 FROM opal_swap_parts WHERE room=%s AND phase=%s",
+                        (room, "signature/%d" % earlier if earlier else "signature")).fetchone():
+                    raise Problem(409, "Sign the current swap draft first.")
+            db.execute("""INSERT INTO opal_swap_parts VALUES (%s,%s,%s,%s)
+                ON CONFLICT DO NOTHING""", (room,role,phase,payload))
+            existing = db.execute("SELECT payload FROM opal_swap_parts WHERE room=%s AND role=%s AND phase=%s",
+                (room,role,phase)).fetchone()
+            if existing["payload"] != payload:
+                raise Problem(409, "This settlement step already exists.")
+        parts = db.execute("SELECT role,phase,payload FROM opal_swap_parts WHERE room=%s",(room,)).fetchall()
+        return {"parts":parts, "owner":signers["creator"], "guest":signers["trader"]}
+    if action == "settlement_network":
+        if not row["accepted"] or not signers or not signers["trader"]:
+            raise Problem(409, "Accept a wallet-signed quote first.")
+        db.commit()  # Release the room lock before contacting the RPC.
+        return settlement_network()
+    if action == "settlement_status":
+        # Public chain data: whether swap signatures of this room reached Devnet. Asked through the
+        # service because the public endpoint rate limits history searches from browsers.
+        if not row["accepted"] or not signers or not signers["trader"]:
+            raise Problem(409, "Accept a wallet-signed quote first.")
+        signatures = field(data, "signatures", r"[1-9A-HJ-NP-Za-km-z]{64,90}(?:,[1-9A-HJ-NP-Za-km-z]{64,90}){0,19}").split(",")
+        db.commit()  # Release the room lock before contacting the RPC.
+        result = settlement_status(signatures)
+        # The first finalized swap of a room goes on the public list, once it is checked on chain
+        # that exactly this room's two wallets signed it through the pool.
+        done = [s for s, item in zip(signatures, result["value"])
+            if item and item["err"] is None and item["confirmationStatus"] == "finalized"]
+        if done and not db.execute("SELECT 1 FROM opal_settled WHERE room=%s", (room,)).fetchone():
+            when = settled_swap(done[0], (signers["creator"], signers["trader"]))
+            if when:
+                db.execute("""INSERT INTO opal_settled(signature,room,settled) VALUES(%s,%s,%s)
+                    ON CONFLICT DO NOTHING""", (done[0], room, when))
+        return result
+    if action != "read":
+        raise Problem(403, "Action unavailable for this link.")
+    return {"ownWallet": (signers["creator" if owner else "trader"] if signers and row["accepted"] else None),
+            "terms":row["terms"], "quote":row["quote"], "accepted":row["accepted"],
+            "fresh":bool(row["fresh"]) and not declined, "declined":declined, "revision":row["revision"],
+            "seated":bool(signers and signers["trader"]), "now":row["now"].isoformat(),
+            "role":"owner" if owner else "guest",
+            "deadline":row["deadline"].isoformat() if row["deadline"] else None,
+            "expires":row["expires"].isoformat()}
+
+
+MIGRATED = False
+
+
+def migrate(db):
+    """Adds the decision columns once. Existing rooms keep revision 0 and no decline."""
+    global MIGRATED
+    if MIGRATED:
+        return
+    have = {r["column_name"] for r in db.execute("""SELECT column_name FROM information_schema.columns
+        WHERE table_name='opal_rooms' AND column_name IN ('revision','declined')""").fetchall()}
+    if have != {"revision", "declined"}:
+        db.execute("SELECT pg_advisory_xact_lock(724021)")
+        db.execute("ALTER TABLE opal_rooms ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0")
+        db.execute("ALTER TABLE opal_rooms ADD COLUMN IF NOT EXISTS declined integer")
+    MIGRATED = True
+
+
+class handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        try:
+            origin = self.headers.get("Origin")
+            if origin and urlsplit(origin).netloc != self.headers.get("Host"):
+                raise Problem(403, "Origin unavailable.")
+            size = int(self.headers.get("Content-Length", 0))
+            swap_path = urlsplit(self.path).query == "flow=swap"
+            if not 0 < size <= (65536 if swap_path else 4096):
+                raise Problem(413, "Invalid request size.")
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise Problem(400, "Invalid request.")
+            if (data.get("action") in ("swap_publish","swap_read")) != swap_path:
+                raise Problem(400, "Invalid action for this endpoint.")
+            with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=6, row_factory=dict_row) as db:
+                if not db.execute("SELECT to_regclass('opal_rooms') AS name").fetchone()["name"]:
+                    db.execute("SELECT pg_advisory_xact_lock(724018)")
+                    db.execute("""CREATE TABLE IF NOT EXISTS opal_rooms(
+                        id text PRIMARY KEY, owner_hash text NOT NULL, guest_hash text NOT NULL,
+                        terms text NOT NULL, quote text, deadline timestamptz, accepted boolean DEFAULT false,
+                        expires timestamptz NOT NULL DEFAULT (now()+interval '24 hours'))""")
+                if not db.execute("SELECT to_regclass('opal_signers') AS name").fetchone()["name"]:
+                    db.execute("SELECT pg_advisory_xact_lock(724018)")
+                    db.execute("""CREATE TABLE IF NOT EXISTS opal_signers(room text PRIMARY KEY
+                        REFERENCES opal_rooms(id) ON DELETE CASCADE,creator text NOT NULL,trader text)""")
+                if not db.execute("SELECT to_regclass('opal_offers') AS name").fetchone()["name"]:
+                    db.execute("SELECT pg_advisory_xact_lock(724020)")
+                    db.execute("""CREATE TABLE IF NOT EXISTS opal_offers(room text PRIMARY KEY
+                        REFERENCES opal_rooms(id) ON DELETE CASCADE, side text NOT NULL,qty text NOT NULL,
+                        room_key text NOT NULL, claimed boolean NOT NULL DEFAULT false)""")
+                if not db.execute("""SELECT 1 AS x FROM information_schema.columns WHERE table_name='opal_offers'
+                        AND column_name='coin'""").fetchone():
+                    db.execute("SELECT pg_advisory_xact_lock(724022)")
+                    db.execute("ALTER TABLE opal_offers ADD COLUMN IF NOT EXISTS coin text NOT NULL DEFAULT 'tech'")
+                if not db.execute("SELECT to_regclass('opal_settled') AS name").fetchone()["name"]:
+                    db.execute("SELECT pg_advisory_xact_lock(724023)")
+                    db.execute("""CREATE TABLE IF NOT EXISTS opal_settled(signature text PRIMARY KEY,
+                        room text UNIQUE NOT NULL, settled bigint NOT NULL)""")
+                migrate(db)
+                result = run(db, data, self.headers.get("Authorization", ""), self.headers.get("Host",""))
+            status = 200
+        except Problem as exc:
+            status, result = exc.status, {"error":str(exc)}
+        except (ValueError, UnicodeError):
+            status, result = 400, {"error":"Invalid request."}
+        except Exception as exc:
+            print("Room service error", type(exc).__name__)
+            status, result = 503, {"error":"Room service unavailable. Please retry."}
+        self.send_response(status)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Cache-Control","private, no-store")
+        self.end_headers()
+        self.wfile.write(json.dumps(result).encode())

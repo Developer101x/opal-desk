@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#060607">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Opal Desk · Private swaps for tech.fun coins</title>
+<link rel="icon" href="/brand/opal-x-salt-avatar.png">
+<link rel="stylesheet" href="/preview/preview.css?v=12">
+<script defer src="/handbook.js"></script>
+<script defer src="/preview/preview.js?v=18"></script>
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="bar" id="bar">
+  <a class="brand" href="#/" aria-label="Opal Desk demo, start">
+    <img src="/brand/opal-x-salt-avatar.png" width="32" height="32" alt="">
+    <span>Opal<i>Desk</i></span>
+  </a>
+  <span class="demo-tag">Demo</span>
+  <nav id="menu" aria-label="Main">
+    <a href="#/how" data-nav="how">How it works</a>
+    <a href="#/projects" data-nav="projects">Projects</a>
+    <a href="#/blocks" data-nav="blocks">Blocks</a>
+    <a href="#/settled" data-nav="settled">Settled swaps</a>
+    <a href="#/launch" data-nav="launch">Launch</a>
+    <a href="#/docs" data-nav="docs">Docs</a>
+  </nav>
+  <button type="button" class="wallet-trigger" id="wallet-trigger" aria-haspopup="dialog">Connect wallet</button>
+  <a class="x-link" href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer" aria-label="Opal Desk on X, @OpalDeskApp">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.71 7.67L22 21h-6.18l-4.84-6.33L5.44 21H2.37l7.18-8.2L2 3h6.34l4.37 5.78L17.75 3Zm-1.08 16.17h1.7L7.4 4.74H5.58l11.09 14.43Z"/></svg>
+  </a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu"><span></span><span></span></button>
+</header>
+
+<dialog id="wallet-panel" aria-labelledby="wallet-title">
+  <h2 id="wallet-title">Your wallet</h2>
+  <p id="wallet-status" role="status"></p>
+  <div id="wallet-actions"></div>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script type="module" src="/preview/connect-wallet.js"></script>
+<main id="view" tabindex="-1">
+  <noscript><p class="plain">This demo needs JavaScript. It uses sample data only and moves no funds.</p></noscript>
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-brand">
+      <a class="brand" href="#/"><img src="/brand/opal-x-salt-avatar.png" width="32" height="32" alt=""><span>Opal<i>Desk</i></span></a>
+      <p>Private quote rooms for token blocks, built for the tech.fun community.</p>
+    </div>
+    <nav aria-label="Product"><h2>Product</h2><a href="/desk.html">Open a room on Devnet</a><a href="#/how">How it works</a><a href="#/blocks">Open offers</a><a href="#/projects">Projects</a><a href="#/settled">Settled swaps</a></nav>
+    <nav aria-label="Docs"><h2>Docs</h2><a href="#/docs">Room guide</a><a href="#/docs/security">Security basics</a><a href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer">X profile</a></nav>
+    <nav aria-label="Policies"><h2>Policies</h2><a href="#/docs/policies">Website policies</a><a href="#/docs/privacy">Privacy policy</a><a href="#/docs/cookies">Cookie policy</a><a href="#/docs/terms">Terms of use</a><button type="button" class="foot-btn" data-consent="open">Cookie settings</button></nav>
+  </div>
+  <p class="foot-note">Demo preview. Trade amounts and wallets are sample data. Nothing here signs or moves funds. The tech.fun integration is planned, not live.</p>
+  <p class="wordmark" aria-hidden="true">Opal Desk</p>
+</footer>
+<section class="consent" id="consent" aria-labelledby="consent-title" hidden>
+  <h2 id="consent-title">Cookies and storage</h2>
+  <p>This preview sets no tracking or advertising cookies. It saves your choice in this browser for 180 days. Optional storage remembers whether you last viewed the sample quote as buyer or seller.</p>
+  <p><a href="#/docs/cookies">Cookie policy</a> · <a href="#/docs/privacy">Privacy policy</a></p>
+  <div class="consent-actions"><button type="button" class="btn quiet" data-consent="decline">Decline optional</button><button type="button" class="btn dark" data-consent="accept">Accept optional</button></div>
+</section>
+</body>
+</html>
