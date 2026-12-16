@@ -50,6 +50,9 @@ const NETWORKS = Object.freeze({
     keyMessageNetwork: 'Solana mainnet. Real funds. No transfer.',
     solSymbol: 'SOL',
     testAssets: false,
+    // Largest SOL total per swap while mainnet is in early access (0.01 SOL). Raise it in a
+    // reviewed commit as the rollout widens.
+    maxLamports: 10_000_000n,
   }),
 });
 

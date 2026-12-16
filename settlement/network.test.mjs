@@ -13,7 +13,7 @@ test('Devnet keeps the genesis, chain and signed-message prefixes already in use
   assert.equal(networkForGenesis(net.genesis),net);
 });
 
-test('mainnet is described but locked in this build',async()=>{
+test('mainnet is described but locked in this build',{skip:MAINNET_RELEASE_APPROVED&&'team test build: mainnet unlocked'},async()=>{
   assert.equal(MAINNET_RELEASE_APPROVED,false);
   assert.throws(()=>network('mainnet'),/not enabled/);
   assert.throws(()=>networkForGenesis(GENESIS.mainnet),/not enabled/);
@@ -35,4 +35,5 @@ test('every signed-message prefix differs between networks',()=>{
 test('mainnet browser RPC goes through the room service, never the public endpoint',()=>{
   assert.equal(describeNetwork('mainnet').rpcUrl,'/api/rpc');
   assert.equal(describeNetwork('mainnet').short,'mainnet');
+  assert.equal(describeNetwork('mainnet').maxLamports,10_000_000n);
 });

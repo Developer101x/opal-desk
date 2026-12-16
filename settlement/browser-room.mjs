@@ -34,6 +34,7 @@ export async function connectRoom(ctx){
  const places=ctx.decimals??6;
  insist(Number.isInteger(places)&&places>=0&&places<=12,'Unknown token precision');
  const qty=units(ctx.quantity,places),sol=units(ctx.payment,9);
+ insist(!net.maxLamports||sol<=net.maxLamports,'During early access a swap can move at most '+String(Number(net.maxLamports)/1e9)+' SOL. Nothing was signed.');
  const sign=async message=>{insist(provider.publicKey.toString()===me,'Wallet changed');const result=await provider.signMessage(message);return result.signature||result;};
  // One wallet signature opens a relay session for this room. An in-tab session key then signs
  // each indexer and prover request, so a real wallet is not prompted once per request.

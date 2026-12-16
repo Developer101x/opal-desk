@@ -11,9 +11,13 @@ def env(**values):
 env()
 assert n.active_network()["genesis"] == "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
 assert n.active_network()["quote_domain"] == "Opal Desk | Devnet quote only | No transfer"
-for values in ({"OPAL_NETWORK": "mainnet"},
-               {"OPAL_NETWORK": "mainnet", "OPAL_MAINNET_RELEASE": "approved-real-funds"},
-               {"OPAL_NETWORK": "testnet"}):
+locked = [{"OPAL_NETWORK": "mainnet"}, {"OPAL_NETWORK": "testnet"}]
+if not n.MAINNET_RELEASE_APPROVED:
+    locked.append({"OPAL_NETWORK": "mainnet", "OPAL_MAINNET_RELEASE": "approved-real-funds"})
+else:  # Team test build: mainnet runs only with the deployment's release setting.
+    env(OPAL_NETWORK="mainnet", OPAL_MAINNET_RELEASE="approved-real-funds")
+    assert n.active_network()["name"] == "mainnet"
+for values in locked:
     env(**values)
     try:
         n.active_network()
