@@ -46,13 +46,15 @@ Still open:
 - [ ] Token-2022 mints. Find out whether any tech.fun coin uses Token-2022 extensions (such as transfer fees or hooks) and how Privacy Rings handles them.
 - [ ] Token-2022: the page reads public balances from the classic SPL Token program only. If a tech.fun coin is a Token-2022 mint, add that program to the balance read.
 - [ ] Landing page and docs (`index.html`, `handbook.js`, `preview/`) still describe Devnet. The room page itself relabels on mainnet.
-- [ ] Holdings check on the server. Today the page limits an offer to the wallet's holdings, but the service doesn't check this.
+- [ ] Holdings check on the server. Today the page limits an offer to the wallet's holdings, but the service doesn't check this. Not done, because the service can't check it cleanly: it sees a quantity only for public offers (invite-room terms are encrypted), it can't read private balances, and the page lets a seller offer more than its public holding when the rest is in its private Opal balance. A failed holding can't settle anyway (the swap is atomic), so the remaining risk is spam offers. Decide whether a public-holdings check on public sell offers, without the private-balance option, is wanted on mainnet.
 - [ ] Signing window. The seller has about a minute after the buyer signs. Decide whether that is acceptable with real funds, or show a clear countdown.
 - [ ] Wallets. Run full tests with Phantom and Solflare, on desktop and mobile, against mainnet-style transactions, including wallets that add their own instructions (compute budget, Lighthouse guards).
 - [ ] Withdrawals. So far they have run only with the automated test adapter. Run them with real wallet extensions.
 - [x] Early-access allowlist: while `early_access_wallets` in `api/_network.py` is not empty, only those wallets can sign room actions on mainnet. It holds the two team test wallets `11111111111111111111111111111111` and `4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi`.
-- [ ] Trade-size cap for the first phase, enforced in the service and in the page.
-- [ ] A kill switch that stops new rooms and new swap signatures without a redeploy. Existing private balances must still be withdrawable.
+- [ ] Trade-size cap for the first phase, enforced in the service and in the page. Page and bundles done: `max_lamports` in `api/_network.py`, `maxLamports` in `settlement/network.mjs` and the mainnet `NET` in `public/room.js` (0.01 SOL), kept in step by `api/test_network_tables.py`. The page refuses an offer, quote or acceptance above it, and both settlement bundles refuse before any wallet prompt, so one honest side is enough to stop an over-cap swap. The service can't enforce it: quotes and asks are end-to-end encrypted, so it never sees a SOL total. Enforcing it there would mean sending the total to the service in clear on mainnet, which changes the privacy table in the README. Decide whether page plus bundle is enough.
+- [x] A kill switch that stops new rooms and new swap signatures without a redeploy. Existing private balances must still be withdrawable. A `pause` row in `opal_service_flags` (or `OPAL_PAUSE=1`) makes `api/rooms.py` refuse new rooms, offers, quotes, acceptances and swap parts within 10 seconds. Reading rooms, declining, chain lookups and the relay keep working. How to flip it: [RUNBOOK.md](RUNBOOK.md). Tests: `api/test_kill_switch.py`, `settlement/rooms_api_test.py`.
+- [ ] Withdrawing a deposit when no swap happened. The room page offers a withdrawal only after the room's swap is final, so a wallet that deposited for a swap that never happened (the other side left, the room was paused or expired) can't take that deposit back through Opal. The funds stay in its private balance. Fix together with the interrupted-swap work, without letting a withdrawal spend a prepared payment.
+- [ ] A standalone withdrawal tool for wallets whose keys come from Opal's fallback message (`Opal Desk private balance key`), so they can withdraw if Opal is down. See [RUNBOOK.md](RUNBOOK.md).
 
 ## 4. Copy and UI
 
@@ -67,8 +69,8 @@ Still open:
 
 - [ ] A separate mainnet deployment with its own domain, database, keys and environment. Never point Devnet and mainnet at the same database.
 - [ ] Monitoring and alerts for relay errors, RPC errors, failed simulations, swaps stuck between signatures, and Helius quota.
-- [ ] An incident runbook: who decides, how to pause, how to tell users, and how users withdraw if Opal is down. Their private balance belongs to their wallet keys, not to Opal.
-- [ ] Key handling. No Opal server key can move user funds. Keep it that way, and document it as a security property.
+- [ ] An incident runbook: who decides, how to pause, how to tell users, and how users withdraw if Opal is down. Their private balance belongs to their wallet keys, not to Opal. Draft in [RUNBOOK.md](RUNBOOK.md). Still needs the on-call names, the founder's deputy and the status channels, and the founder's sign-off.
+- [ ] Key handling. No Opal server key can move user funds. Keep it that way, and document it as a security property. Stated in [RUNBOOK.md](RUNBOOK.md); the security review should confirm it.
 - [ ] Backups and a retention policy for room data, which is encrypted terms plus wallet addresses and timing.
 
 ## 6. Rollout (each step needs the founder's go-ahead)

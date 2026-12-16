@@ -34,6 +34,8 @@ NETWORKS = {
             "HDztFeXQ88jiEiKgFnmc7XjiKsYjsmXJuwpHVSVjU3Cs", "CezetRQXpEeu5kU8zRyyxc6yfYKzBcvffb7DvJVkx2k5"}),
         # Devnet is open to every wallet.
         "early_access_wallets": frozenset(),
+        # No trade-size cap for test assets.
+        "max_lamports": None,
     },
     "mainnet": {
         "name": "mainnet",
@@ -54,6 +56,12 @@ NETWORKS = {
             "11111111111111111111111111111111",  # Team test wallet, added 16 Dec 2026.
             "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",  # Second team test wallet, added 16 Dec 2026.
         }),
+        # Largest SOL total per swap while mainnet is in early access (0.01 SOL), as maxLamports in
+        # settlement/network.mjs and the mainnet NET in public/room.js. Raise all three together in a
+        # reviewed commit. Quotes are end-to-end encrypted, so the browsers enforce it: the page
+        # before a quote, an acceptance or an offer is sent, and both settlement bundles before any
+        # wallet prompt. api/test_network_tables.py keeps the three values in step.
+        "max_lamports": 10_000_000,
     },
 }
 

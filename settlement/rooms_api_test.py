@@ -25,8 +25,9 @@ class Wallet:
 def call(action, room, token=None, **extra):
     body = json.dumps({"id": room, "action": action, **extra}).encode()
     headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})}
+    path = "/api/rooms?flow=swap" if action.startswith("swap_") else "/api/rooms"
     try:
-        with urllib.request.urlopen(urllib.request.Request(BASE + "/api/rooms", body, headers), timeout=20) as r: return r.status, json.load(r)
+        with urllib.request.urlopen(urllib.request.Request(BASE + path, body, headers), timeout=20) as r: return r.status, json.load(r)
     except urllib.error.HTTPError as e: return e.code, json.load(e)
 
 def room():
@@ -109,5 +110,42 @@ def public_quantities_are_checked_exactly():
                     **w.proof(r, "create", terms + sha(o) + sha(g) + "|public|Sell|" + qty + "|" + key))[0]
     assert listed("1000") == 200 and listed("0.000001") == 200
     assert listed("0") == 400 and listed("0.000000") == 400 and listed("0.0000001") == 400 and listed("1,000") == 400 and listed("1e3") == 400
+
+def set_pause(on):
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+        db.execute("""INSERT INTO opal_service_flags(name,enabled,note) VALUES('pause',%s,'rooms_api_test')
+            ON CONFLICT (name) DO UPDATE SET enabled=excluded.enabled, note=excluded.note, updated=now()""", (on,))
+def until(check, seconds=20):
+    end = time.time() + seconds  # the service caches the flag for a few seconds
+    while not check():
+        assert time.time() < end, "the service did not pick up the pause flag"
+        time.sleep(0.5)
+
+@case
+def the_kill_switch_stops_new_trading_but_rooms_stay_readable():
+    accepted = room(); q, _ = quote(accepted); assert decide(accepted, "accept", q, 1)[0] == 200
+    pending = room(); q2, _ = quote(pending)
+    asking = room()
+    try:
+        set_pause(True)
+        until(lambda: call("offers", "0" * 32)[1].get("paused") is True)
+        probe = secrets.token_hex(16); o, g, terms = secrets.token_hex(32), secrets.token_hex(32), blob()
+        status, body = call("create", probe, owner=sha(o), guest=sha(g), terms=terms, **Wallet().proof(probe, "create", terms + sha(o) + sha(g)))
+        assert status == 503 and "paused" in body["error"], "no new rooms"
+        assert quote(asking)[1][0] == 503, "no new quotes"
+        assert decide(pending, "accept", q2, 1)[0] == 503 and not read(pending, pending.owner_token)["accepted"], "no new acceptances"
+        assert decide(accepted, "accept", q, 1)[0] == 200, "a decision that already stands is still reported"
+        part = blob()
+        assert call("swap_publish", accepted.id, accepted.guest_token, phase="signature", payload=part)[0] == 503, "no new swap signatures"
+        assert call("swap_publish", accepted.id, accepted.guest_token, phase="leg", payload=part)[0] == 503, "no new payments"
+        status, parts = call("swap_read", accepted.id, accepted.owner_token); assert status == 200 and parts["parts"] == []
+        state = read(accepted, accepted.guest_token); assert state["accepted"] and state["paused"] is True, "rooms stay readable"
+        assert decide(pending, "decline", q2, 1)[0] == 200, "a seller can still decline"
+    finally:
+        set_pause(False)
+    until(lambda: call("offers", "0" * 32)[1].get("paused") is None)
+    assert read(accepted, accepted.owner_token)["paused"] is False
+    assert call("swap_publish", accepted.id, accepted.guest_token, phase="leg", payload=blob())[0] == 200, "swap parts are stored again"
+    room()
 
 print(len(done), "room API tests passed")
