@@ -19,6 +19,10 @@ const NET = window.OPAL_NETWORK==='mainnet'
   : {name:'devnet',short:'Devnet',label:'Solana Devnet',rpc:'https://api.devnet.solana.com',cluster:'?cluster=devnet',sol:'Test-SOL',test:true};
 const mintOf = c => !c ? null : NET.test ? c.devnet : (c.legacy ? null : c.mainnet);
 const nameOf = c => NET.test ? c.test : c.symbol;
+// Token decimals per network. Devnet test tokens use 6. The real TECH, BOPZOP and MER mints use 9
+// (read on chain 16 Dec 2026). The page checks every balance it reads against this value and the
+// settlement bundle checks it against the mint account, so a mismatch stops before any signature.
+OpalAmounts.ASSETS.TECH.decimals = NET.test ? 6 : 9;
 let coin = COINS[0];
 // The static page text is written for Devnet. On mainnet it is relabelled once, before anything is shown.
 if(!NET.test){
@@ -139,11 +143,11 @@ async function readPublic(){
     held.sol=BigInt(balance.value);
     // Every tech.fun coin this wallet holds in public, by coin id. One read covers all of them.
     held.coins=Object.fromEntries(COINS.filter(c=>mintOf(c)).map(c=>[c.id,accounts.value.filter(a=>a.account.data.parsed.info.mint===mintOf(c)).reduce((sum,a)=>{const t=a.account.data.parsed.info.tokenAmount;
-      // Amounts in this page and the settlement bundle assume six token decimals.
-      if(t.decimals!==6)throw Error(c.symbol+' does not use six decimals. Opal Desk cannot trade it yet.');
+      // Amounts in this page and the settlement bundle use the network's token decimals.
+      if(t.decimals!==A.ASSETS.TECH.decimals)throw Error(c.symbol+' uses '+t.decimals+' decimals, not '+A.ASSETS.TECH.decimals+'. Opal Desk cannot trade it yet.');
       return sum+BigInt(t.amount);},0n)]));
     held.tech=held.coins[coin.id]??0n;
-  }catch(error){held.error=/six decimals/.test(error?.message||'')?error.message:NET.short+' did not answer. Use "Read balances again".';}
+  }catch(error){held.error=/ decimals, not /.test(error?.message||'')?error.message:NET.short+' did not answer. Use "Read balances again".';}
   paintWallet();
 }
 async function readPrivate(){
@@ -221,7 +225,7 @@ async function loadReference(){
   if(!latest){if(!location.hash)intent();}else if(reference&&first)paint();
 }
 // Reference total in lamports for a block of Test-TECH v2 base units.
-const referenceTotal=units=>reference?units*reference.perTech/1000000n:0n;
+const referenceTotal=units=>reference?units*reference.perTech/10n**BigInt(A.ASSETS.TECH.decimals):0n;
 const referenceNote=units=>{
   const total=referenceTotal(units);
   return reference&&total?'Reference: real '+coin.symbol+' trades near '+sol(reference.perTech)+' each on mainnet ('+reference.dex+' pool, read from '+reference.source+' at '+new Date(reference.at*1000).toLocaleTimeString()+'). For '+tech(units)+' that is about '+sol(total)+'.'+(NET.test?' '+nameOf(coin)+' has no market value.':'')
@@ -565,7 +569,7 @@ async function bind() {
   const pendingParts=new Map();
   const stored=async phase=>(await exchange('swap_read')).parts.find(p=>p.role===role&&p.phase===phase)?.payload;
   // The session gets the exact agreed amounts: the quantity and the accepted total in lamports.
-  session=await module.connectRoom({roomId:id,roomCredential:token,progress:msg=>{byId('swapStatus').textContent=msg;},provider,role,ownerSells:terms.side==='Sell',network:NET.name,mint:mintOf(coin),symbol:nameOf(coin),quantity:A.format(terms.units,'TECH'),payment:A.format(offer.lamports,'SOL'),wallets:()=>Array.from(standardWallets),// Asked in the page, not with a browser dialog: a dialog blocks the wallet and cannot be read by assistive tools reliably.
+  session=await module.connectRoom({roomId:id,roomCredential:token,progress:msg=>{byId('swapStatus').textContent=msg;},provider,role,ownerSells:terms.side==='Sell',network:NET.name,decimals:A.ASSETS.TECH.decimals,mint:mintOf(coin),symbol:nameOf(coin),quantity:A.format(terms.units,'TECH'),payment:A.format(offer.lamports,'SOL'),wallets:()=>Array.from(standardWallets),// Asked in the page, not with a browser dialog: a dialog blocks the wallet and cannot be read by assistive tools reliably.
     confirm:(text,label)=>new Promise(resolve=>{
       const yes=byId('depositYes'),no=byId('depositNo');yes.textContent=label||'Deposit now';
       const done=answer=>{show('depositConfirm',false);yes.onclick=no.onclick=null;resolve(answer);};

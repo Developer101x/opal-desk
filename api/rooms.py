@@ -250,10 +250,11 @@ def run(db, data, auth, host):
         listing = ""
         if data.get("public") is True:
             side = field(data,"side",r"Buy|Sell")
-            qty = field(data,"qty",r"(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,6})?")
-            # Exact check in base units (6 decimals). No floating point.
+            places = active_network()["token_decimals"]
+            qty = field(data,"qty",r"(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,%d})?" % places)
+            # Exact check in base units (the network's token decimals). No floating point.
             whole, _, fraction = qty.partition(".")
-            if int(whole + fraction.ljust(6, "0")) <= 0:
+            if int(whole + fraction.ljust(places, "0")) <= 0:
                 raise Problem(400,"Enter a positive quantity.")
             room_key = field(data,"roomKey",r"[A-Za-z0-9_-]{43}")
             listing = "|public|" + side + "|" + qty + "|" + room_key

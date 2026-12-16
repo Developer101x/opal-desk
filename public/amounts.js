@@ -1,5 +1,6 @@
 // Exact amounts for Opal rooms. Everything is parsed from the typed text into integer base units
-// (lamports for SOL, 1e-6 for Test-TECH v2). Nothing is rounded and no floating point is used.
+// (lamports for SOL; for the token, its mint's decimals: 6 for the Devnet test tokens, 9 for the real
+// tech.fun coins on mainnet. room.js sets ASSETS.TECH.decimals for the network). Nothing is rounded.
 'use strict';
 const OpalAmounts = (() => {
   const ASSETS = {SOL: {decimals: 9, unit: 'lamport', name: 'SOL'}, TECH: {decimals: 6, unit: 'base unit', name: 'Test-TECH v2'}};

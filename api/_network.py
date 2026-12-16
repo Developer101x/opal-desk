@@ -22,6 +22,8 @@ NETWORKS = {
         "genesis": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
         "helius": "https://devnet.helius-rpc.com",
         "key_env": "HELIUS_DEVNET_API_KEY",
+        # Decimals of the tradable tokens: the Devnet test tokens use 6.
+        "token_decimals": 6,
         # Signed-message prefixes. Devnet keeps the strings already in use.
         "relay_domain": "opal-devnet-v1",
         "relay_grant": "Opal Desk | Devnet relay session | No transfer",
@@ -37,6 +39,8 @@ NETWORKS = {
         "genesis": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
         "helius": "https://mainnet.helius-rpc.com",
         "key_env": "HELIUS_MAINNET_API_KEY",
+        # The real TECH, BOPZOP and MER mints use 9 (read on chain 16 Dec 2026).
+        "token_decimals": 9,
         "relay_domain": "opal-mainnet-v1",
         "relay_grant": "Opal Desk | Mainnet relay session | No transfer",
         "quote_domain": "Opal Desk | Mainnet quote | No transfer",

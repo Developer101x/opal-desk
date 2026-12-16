@@ -38,5 +38,5 @@ for(const [name,mint] of mints){
   const verdict=registered?'ready: SPL interface exists'
     :protocol?.splInterfaceCreationIsPermissionless?'ready: the first deposit creates the SPL interface (one extra rent cost)'
     :'blocked: only the protocol authority can create the SPL interface';
-  console.log(`\n${name} ${mint}\n  token program: ${program}${extensions?' with extensions (review them)':''}\n  decimals: ${decimals}${decimals===6?'':' (Opal Desk needs 6)'}\n  Privacy Rings: ${verdict}`);
+  console.log(`\n${name} ${mint}\n  token program: ${program}${extensions?' with extensions (review them)':''}\n  decimals: ${decimals}\n  Privacy Rings: ${verdict}`);
 }

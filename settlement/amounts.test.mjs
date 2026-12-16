@@ -55,3 +55,15 @@ test('quote versions keep their meaning', () => {
     assert.equal(readQuote(bad, '1000'), null, JSON.stringify(bad));
 });
 test('grouping is only for display', () => { assert.equal(grouped('1000'), '1,000'); assert.equal(grouped('1234567.891'), '1,234,567.891'); });
+
+test('the real mainnet coins use nine token decimals', () => {
+  const {ASSETS} = createRequire(import.meta.url)('../public/amounts.js');
+  const before = ASSETS.TECH.decimals;
+  try {
+    ASSETS.TECH.decimals = 9;
+    assert.equal(units('1000', 'TECH'), 1_000_000_000_000n);
+    assert.equal(units('0.000000001', 'TECH'), 1n);
+    assert.match(parse('0.0000000001', 'TECH').error, /less than one base unit/);
+    assert.equal(format(1_500_000_000n, 'TECH'), '1.5');
+  } finally { ASSETS.TECH.decimals = before; }
+});

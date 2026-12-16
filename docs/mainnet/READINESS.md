@@ -20,7 +20,7 @@ Changing either flag is a release decision, not a code cleanup. Do it in its own
 
 - [x] Solana Privacy Rings is live on mainnet. Helius announced it on 10 November 2026. The programs were audited by Certora, ZK Security and OtterSec. Formal verification is due by the end of 2026. Sources: [Helius blog](https://www.helius.dev/blog/solana-privacy-rings), [addresses](https://www.helius.dev/docs/privacy/addresses).
 - [x] The program IDs are the same on Devnet and mainnet: `ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW` (privacy) and `regy3WAeRXMYuMYxr5iK3Bf9Arr3PcxGxyzAddbiqDQ` (user registry). The SDK includes a signed mainnet TEE policy (`SignedTeePolicy.forNetwork('mainnet')`).
-- [ ] **Confirm token support with Helius.** The mainnet docs list interface PDAs only for SOL, USDC, USDT, JitoSOL and JUP. Find out whether TECH (`7tbuLDPa5RFZcZDPRrJG3PaaDw2g5LEpiawkHhPDtech`) and other tech.fun coins can be deposited, who registers a new mint and what that costs. **This decides whether the product works on mainnet at all.**
+- [x] **Token support confirmed on chain (16 Dec 2026).** The mainnet Privacy Rings protocol config allows anyone to create a new SPL interface, so the first deposit of TECH, BOPZOP or MER creates it (one extra rent cost, paid once by that depositor). All three are classic SPL Token mints with 9 decimals. Re-run `node settlement/check-token-support.mjs https://api.mainnet-beta.solana.com` before launch; Helius could make creation permissioned later.
 - [ ] Upgrade `@heliuslabs/spr` from `0.9.0-alpha` to a release Helius supports for mainnet (`0.10.0-alpha` came out on 14 December 2026). Read its changelog, then re-run every test and the two-wallet Devnet swap.
 - [ ] Get a Helius plan and a mainnet API key with rate limits that fit the expected traffic. Store it as `HELIUS_MAINNET_API_KEY` in the mainnet deployment only.
 - [x] Dedicated mainnet RPC for the browser: `api/rpc.py` forwards an allowlist of JSON-RPC methods to the keyed Helius endpoint, so the key stays on the server and the public endpoint is not used.
@@ -36,13 +36,13 @@ Done in this change:
 - [x] The Devnet integration wallets that can use the relay without a room are disabled on mainnet.
 - [x] The hand-checked Devnet list of settled swaps is not shown on a mainnet deployment.
 - [x] The page takes its network from the deployment (`/api/network`, set by `OPAL_NETWORK`). On mainnet it uses each coin's real mint and symbol, links Solscan without `?cluster=devnet`, signs the mainnet quote prefix and relabels all Devnet wording to mainnet and real funds.
-- [x] Token decimals: the page and the settlement bundle read them from the chain and refuse any mint without 6 decimals instead of moving a wrong amount.
+- [x] Token decimals per network: 6 for the Devnet test tokens, 9 for the real coins. The page, the room service and the settlement bundle use the network's value, and the bundle checks it against the mint account before any wallet prompt.
 - [x] `settlement/check-token-support.mjs <rpc-url>` reports, read-only, whether each tech.fun mint can go through Privacy Rings on that network.
 
 Still open:
 
 - [ ] **Finish the interrupted-swap work first.** Resuming a swap after a reload is the first task in the project brief. Its acceptance test covers reloads after the deposit, after the first signature and after submission, and checks that a second click never deposits or swaps twice. It must pass before real funds.
-- [ ] Tokens with other decimals than 6 are refused for now. Supporting them means making `amounts.js` and the bundle precision-aware.
+- [ ] A coin whose decimals differ from the network's value (6 on Devnet, 9 on mainnet) is refused. Per-coin decimals would be needed only if such a coin is added.
 - [ ] Token-2022 mints. Find out whether any tech.fun coin uses Token-2022 extensions (such as transfer fees or hooks) and how Privacy Rings handles them.
 - [ ] Token-2022: the page reads public balances from the classic SPL Token program only. If a tech.fun coin is a Token-2022 mint, add that program to the balance read.
 - [ ] Landing page and docs (`index.html`, `handbook.js`, `preview/`) still describe Devnet. The room page itself relabels on mainnet.

@@ -21,7 +21,7 @@ export async function connectRoom(ctx){
  insist(net.testAssets||ctx.mint,'Name the token mint for this room');
  await initializePoseidon();
  const {provider,role,ownerSells,publish,read}=ctx;
- // The page names the token of this room from its fixed list. Every test token has six decimals.
+ // The page names the token of this room from its fixed list. Its decimals come from the page and are checked on chain.
  const mint=ctx.mint||defaultMint,token=ctx.symbol||'Test-TECH v2';
  insist(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)&&mint!==SOL_MINT&&/^[\w .-]{1,24}$/.test(token),'Unknown token for this room');
  const state=await read();
@@ -29,9 +29,11 @@ export async function connectRoom(ctx){
  const me=address(role),peerRole=role==='guest'?'owner':'guest',other=address(peerRole);
  const seller=ownerSells?address('owner'):address('guest'),buyer=seller===me?other:me;
  const isSeller=seller===me;
- // Amounts are parsed with six decimals for the token. Refuse a mint with any other precision
- // instead of moving a wrong amount; on mainnet the decimals are read from chain below.
- const qty=units(ctx.quantity,6),sol=units(ctx.payment,9);
+ // Token amounts use the decimals the page names (6 for Devnet test tokens, 9 for the real coins).
+ // They are checked against the mint account below, before any wallet prompt.
+ const places=ctx.decimals??6;
+ insist(Number.isInteger(places)&&places>=0&&places<=12,'Unknown token precision');
+ const qty=units(ctx.quantity,places),sol=units(ctx.payment,9);
  const sign=async message=>{insist(provider.publicKey.toString()===me,'Wallet changed');const result=await provider.signMessage(message);return result.signature||result;};
  // One wallet signature opens a relay session for this room. An in-tab session key then signs
  // each indexer and prover request, so a real wallet is not prompted once per request.
@@ -62,7 +64,7 @@ export async function connectRoom(ctx){
  }
  const client=new SprClient({solanaRpcUrl:new URL(net.rpcUrl,globalThis.location?.origin).href,indexerUrl:'https://opal-sdk.invalid',proverUrl:'https://opal-sdk.invalid',fetch:transport,proverTee:SignedTeePolicy.forNetwork(net.teePolicy)});
  insist(await client.solanaRpc.getGenesisHash().send()===genesis,'Wrong Solana network');
- insist((await fetchAssetMetadata(client,mint)).decimals===6,'This token does not use six decimals. Opal Desk cannot trade it yet. Nothing was signed.');
+ insist((await fetchAssetMetadata(client,mint)).decimals===places,'This token’s decimals differ from the room. Nothing was signed.');
  // Privacy Rings derives the private keys from a wallet signature over an off-chain message.
  // Phantom refuses to sign that envelope. For such a wallet the keys come from a signature over
  // a readable Opal message instead. They are valid Rings keys, but specific to Opal Desk.
@@ -175,7 +177,7 @@ export async function connectRoom(ctx){
    throw Error(label+' pending · '+signature+' · Check again.');
  }
  const asset=isSeller?mint:SOL_MINT,target=isSeller?qty:sol;
- const symbol=isSeller?token:net.solSymbol,precision=isSeller?6:9;
+ const symbol=isSeller?token:net.solSymbol,precision=isSeller?places:9;
  const shown=amount=>{const digits=amount.toString().padStart(precision+1,'0');return (digits.slice(0,-precision)+'.'+digits.slice(-precision)).replace(/\.?0+$/,'');};
  async function deposit(){
    if(pendingOwn.has('Deposit'))return confirmOwn('Deposit');
@@ -198,10 +200,10 @@ export async function connectRoom(ctx){
    if(pendingOwn.has('Withdrawal'))return confirmOwn('Withdrawal');
    insist((await next()).done,'Withdraw after this room’s swap is final.');
    await balance();
-   const out=isSeller?SOL_MINT:mint,name=isSeller?net.solSymbol:token,places=isSeller?9:6;
+   const out=isSeller?SOL_MINT:mint,name=isSeller?net.solSymbol:token,outPlaces=isSeller?9:places;
    const amount=getPrivateTokenBalances(wallet).find(x=>x.mint===out)?.amount||0n;
    insist(amount>0n,'Your private '+name+' balance is empty. Nothing to withdraw.');
-   const digits=amount.toString().padStart(places+1,'0'),display=(digits.slice(0,-places)+'.'+digits.slice(-places)).replace(/\.?0+$/,'');
+   const digits=amount.toString().padStart(outPlaces+1,'0'),display=(digits.slice(0,-outPlaces)+'.'+digits.slice(-outPlaces)).replace(/\.?0+$/,'');
    insist(await (ctx.confirm||(text=>window.confirm(text)))('Withdraw '+display+' '+name+' from your private balance to your public wallet '+me+'? The withdrawal is visible on-chain: anyone can see that this wallet received this amount from the private pool. Network fees apply.','Withdraw now'),'Withdrawal cancelled. Nothing was sent.');
    await client.attestProver();
    const tx=await buildWithdrawalTransaction({client,wallet,keys,feePayer:me,recipient:me,asset:out,amount,approve({intent}){
@@ -213,7 +215,7 @@ export async function connectRoom(ctx){
  async function balance(slot){
    await syncWallet({wallet,keys,client,config:slot?{requireSlot:slot}:{}});
    const list=getPrivateTokenBalances(wallet),amount=a=>list.find(x=>x.mint===a)?.amount||0n;
-   return String(Number(amount(mint))/1e6)+' '+token+' · '+String(Number(amount(SOL_MINT))/1e9)+' '+net.solSymbol;
+   return String(Number(amount(mint))/10**places)+' '+token+' · '+String(Number(amount(SOL_MINT))/1e9)+' '+net.solSymbol;
  }
  // This wallet's own private balances in base units, for the room's balance panel.
  async function amounts(){
