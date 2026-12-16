@@ -1,6 +1,6 @@
 """Kill switch in api/rooms.py, against an in-memory stand-in for the database. No network, no PostgreSQL.
 
-Run with `python3 -I api/test_kill_switch.py` or collect with pytest.
+Run with `python3 -I api/_kill_switch_test.py` or collect with pytest.
 """
 import os
 import sys

@@ -1,6 +1,6 @@
 """The network tables in api/_network.py, settlement/network.mjs and public/room.js agree.
 
-Run with `python3 -I api/test_network_tables.py` or collect with pytest. Reads the files as text only.
+Run with `python3 -I api/_network_tables_test.py` or collect with pytest. Reads the files as text only.
 """
 import os
 import re

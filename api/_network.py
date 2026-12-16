@@ -60,7 +60,7 @@ NETWORKS = {
         # settlement/network.mjs and the mainnet NET in public/room.js. Raise all three together in a
         # reviewed commit. Quotes are end-to-end encrypted, so the browsers enforce it: the page
         # before a quote, an acceptance or an offer is sent, and both settlement bundles before any
-        # wallet prompt. api/test_network_tables.py keeps the three values in step.
+        # wallet prompt. api/_network_tables_test.py keeps the three values in step.
         "max_lamports": 10_000_000,
     },
 }
