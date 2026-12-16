@@ -1,5 +1,6 @@
 import { initializePoseidon, ownerUtxoHash, SOL_MINT } from '@heliuslabs/spr/transaction';
 import { checkedTransactionSize, transactInstruction } from '@heliuslabs/spr/interface';
+import { networkForGenesis } from './network.mjs';
 import { appendTransactionMessageInstructions, compileTransaction, createTransactionMessage,
   setTransactionMessageConfig, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash } from '@solana/kit';
 
@@ -26,8 +27,8 @@ export async function verifyPaymentOutput({ownerHash,asset,amount,tree},leg) {
 // Only the signer-authorized circuit is allowed: a detached proof still needs the
 // spending owner's on-chain signature. Both instructions share the same transaction.
 export async function compileSwap({genesis,buyer,seller,testMint,quantity,lamports,tree,lifetime,computeUnitLimit},delivery,payment) {
-  if(genesis!=='EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'||buyer.address===seller.address||
-     testMint===SOL_MINT) throw Error('Wrong cluster, asset or participants');
+  networkForGenesis(genesis);
+  if(buyer.address===seller.address||testMint===SOL_MINT) throw Error('Wrong cluster, asset or participants');
   const instructions=[];
   for(const [leg,sender,receiver,asset,amount] of [
     [delivery,seller,buyer,testMint,quantity],[payment,buyer,seller,SOL_MINT,lamports]

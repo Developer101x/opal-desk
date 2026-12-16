@@ -1,0 +1,21 @@
+/* Plain static pages (security, 404) that reuse preview.css without its scripts. */
+.bar.static{justify-content:flex-start}
+.bar.static .home-link{margin-left:auto}
+.bar.static .x-link{margin-left:4px}
+.bar.static .home-link{padding:9px 11px;font-size:.875rem;text-decoration:none;border-radius:2px;transition:background var(--fast) var(--ease)}
+.bar.static .home-link:hover{background:var(--mist)}
+.page{padding:128px 0 96px;min-height:70vh}
+.page .page-head h1{font-size:clamp(2rem,4.2vw,3.25rem);margin-top:14px;max-width:18ch}
+.page .page-head .lede{margin-top:18px}
+.page .doc-body{margin-top:8px}
+.page .doc-body ul{margin-top:8px;padding-left:1.2em;list-style:disc;color:var(--ink-2)}
+.page .doc-body li+li{margin-top:4px}
+.lost{background:var(--night);color:var(--snow);min-height:100svh;display:flex;align-items:center}
+.lost .eyebrow{color:var(--snow-2)}
+.lost h1{margin-top:14px;max-width:14ch}
+.lost .lede{color:var(--snow-2);margin-top:18px}
+.lost-mark{width:88px;height:88px;border-radius:4px;margin:0 0 32px}
+.foot.slim{padding-top:40px}
+.foot.slim .foot-note{margin-top:0;padding-bottom:40px}
+.foot.slim .foot-note a{color:var(--snow)}
+@media (max-width:440px){.bar.static .home-link{display:none}.bar.static .x-link{margin-left:auto}}

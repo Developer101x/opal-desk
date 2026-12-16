@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#060607">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Report a vulnerability · Opal Desk</title>
+<meta name="description" content="How to report a security issue in Opal Desk privately. Opal Desk is a Solana Devnet preview with test tokens and no bug bounty yet.">
+<link rel="canonical" href="https://opal-desk-preview.vercel.app/security.html">
+<link rel="icon" type="image/png" sizes="192x192" href="/brand/icon-192.png">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="stylesheet" href="/preview/preview.css?v=13">
+<link rel="stylesheet" href="/page.css?v=2">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar static">
+  <a class="brand" href="/" aria-label="Opal Desk, start">
+    <img src="/brand/icon-192.png" width="32" height="32" alt="">
+    <span>Opal<i>Desk</i></span>
+  </a>
+  <span class="demo-tag">Devnet</span>
+  <a class="home-link" href="/desk.html">Quote room</a>
+  <a class="x-link" href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer" aria-label="Opal Desk on X, @OpalDeskApp">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.71 7.67L22 21h-6.18l-4.84-6.33L5.44 21H2.37l7.18-8.2L2 3h6.34l4.37 5.78L17.75 3Zm-1.08 16.17h1.7L7.4 4.74H5.58l11.09 14.43Z"/></svg>
+  </a>
+</header>
+
+<main id="main" class="page" tabindex="-1">
+  <div class="wrap">
+    <div class="page-head">
+      <p class="eyebrow">Security</p>
+      <h1>Report a vulnerability</h1>
+      <p class="lede">Found a way to break a quote room, read someone else’s quote or move funds that are not yours? Tell us privately first.</p>
+    </div>
+    <div class="doc-body">
+      <section>
+        <h2>How to report</h2>
+        <p>Send a direct message to <a href="https://x.com/OpalDeskApp" target="_blank" rel="noopener noreferrer">@OpalDeskApp on X</a>. Say briefly what you found and ask for a private channel; we will reply there and agree on how you share the details.</p>
+        <ul>
+          <li>Do not post exploits, proof-of-concept code or invite links in public replies, issues or posts.</li>
+          <li>Include the page or file, the steps to reproduce and what you expected to happen.</li>
+          <li>Never include a private key or seed phrase. We will never ask for one.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>Scope</h2>
+        <p>In scope is Opal’s own code: this website, the quote room at <a href="/desk.html">/desk.html</a>, its API functions and the shared settlement it builds.</p>
+        <p>The private balances run on Solana Privacy Rings, which Opal does not operate. Report issues in Privacy Rings itself to Helius, its maintainer.</p>
+      </section>
+      <section>
+        <h2>Status</h2>
+        <p>Opal Desk is a Solana Devnet preview. It uses test tokens only and there is no mainnet trading. The code has not had an independent security review yet, and there is no bug bounty at this time.</p>
+        <p>Machine-readable contact details are in <a href="/.well-known/security.txt">/.well-known/security.txt</a>.</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="foot slim">
+  <p class="foot-note">Opal Desk is a Devnet preview. Test tokens only, no mainnet trading. Not affiliated with tech.fun. <a href="/">Home</a> · <a href="/desk.html">Quote room</a></p>
+</footer>
+</body>
+</html>

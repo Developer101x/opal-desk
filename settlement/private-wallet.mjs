@@ -1,6 +1,7 @@
 import { Wallet, ConfidentialTransfer, ProofInputUtxo } from '@heliuslabs/spr/transaction';
 import { LocalKeys, syncWallet, validateRegisteredKeypair } from '@heliuslabs/spr/wallet';
 import { verifyPaymentOutput } from './swap.mjs';
+import { network } from './network.mjs';
 
 export function selectPaymentInputs(entries, asset, amount, tree) {
   if(typeof amount !== 'bigint' || amount <= 0n) throw Error('Invalid payment amount');
@@ -18,12 +19,13 @@ export function selectPaymentInputs(entries, asset, amount, tree) {
 
 // Runs in the owner's key context. The return value contains only the proved
 // instruction and recipient opening; no wallet secret or proving witness leaves it.
-export async function preparePrivatePayment({client,keypair,signer,recipient,asset,amount,feePayer,requireSlot}){
+export async function preparePrivatePayment({client,keypair,signer,recipient,asset,amount,feePayer,requireSlot,networkName='devnet'}){
   const identity=keypair.shieldedAddress();
   if(identity.solanaAddress()!==signer || recipient.solanaAddress()===signer)
     throw Error('Unexpected settlement wallet');
-  if(await client.solanaRpc.getGenesisHash().send()!=='EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG')
-    throw Error('Expected Solana Devnet');
+  const net=network(networkName);
+  if(await client.solanaRpc.getGenesisHash().send()!==net.genesis)
+    throw Error('Expected '+net.label);
   await validateRegisteredKeypair({rpc:client,owner:signer,keypair});
   await client.attestProver();
   const wallet=new Wallet({identity});

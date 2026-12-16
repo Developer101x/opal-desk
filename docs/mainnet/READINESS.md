@@ -1,0 +1,84 @@
+# Opal Desk mainnet readiness
+
+Status on 16 December 2026: **not ready for real funds.** Opal Desk runs on Solana Devnet with test tokens. This checklist lists what has to be true before a mainnet room can move real SOL or tokens. Each item needs evidence (a link, a test run or a signed-off document) before it is ticked.
+
+Two gates come from the project brief and cannot be skipped. One is an independent security review. The other is a real-funds rollout that the founder explicitly approves in writing. Until both are done, mainnet stays locked in code:
+
+- `settlement/network.mjs` keeps `MAINNET_RELEASE_APPROVED = false`, so the browser refuses mainnet before any wallet prompt.
+- `api/_network.py` keeps `MAINNET_RELEASE_APPROVED = False`. A deployment also needs `OPAL_MAINNET_RELEASE=approved-real-funds`, so the service refuses mainnet as well.
+
+Changing either flag is a release decision, not a code cleanup. Do it in its own reviewed commit that links the audit report and the written approval.
+
+## 1. Gates
+
+- [ ] Independent security review of the Opal code in [AUDIT-SCOPE.md](AUDIT-SCOPE.md) is complete. Every critical and high finding is fixed and re-checked by the reviewer.
+- [ ] The founder has approved the real-funds rollout in writing: the date, the trade-size cap for the first phase and who may trade.
+- [ ] Legal and operator details are settled: who operates the service, Terms of Use, Privacy Policy, Cookie Policy, and the jurisdictions where it is offered. The operator details are still open.
+- [ ] A code licence decision has been made. The README says no licence has been granted yet.
+
+## 2. Dependencies
+
+- [x] Solana Privacy Rings is live on mainnet. Helius announced it on 10 November 2026. The programs were audited by Certora, ZK Security and OtterSec. Formal verification is due by the end of 2026. Sources: [Helius blog](https://www.helius.dev/blog/solana-privacy-rings), [addresses](https://www.helius.dev/docs/privacy/addresses).
+- [x] The program IDs are the same on Devnet and mainnet: `ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW` (privacy) and `regy3WAeRXMYuMYxr5iK3Bf9Arr3PcxGxyzAddbiqDQ` (user registry). The SDK includes a signed mainnet TEE policy (`SignedTeePolicy.forNetwork('mainnet')`).
+- [x] **Token support confirmed on chain (16 Dec 2026).** The mainnet Privacy Rings protocol config allows anyone to create a new SPL interface, so the first deposit of TECH, BOPZOP or MER creates it (one extra rent cost, paid once by that depositor). All three are classic SPL Token mints with 9 decimals. Re-run `node settlement/check-token-support.mjs https://api.mainnet-beta.solana.com` before launch; Helius could make creation permissioned later.
+- [ ] Upgrade `@heliuslabs/spr` from `0.9.0-alpha` to a release Helius supports for mainnet (`0.10.0-alpha` came out on 14 December 2026). Read its changelog, then re-run every test and the two-wallet Devnet swap.
+- [ ] Get a Helius plan and a mainnet API key with rate limits that fit the expected traffic. Store it as `HELIUS_MAINNET_API_KEY` in the mainnet deployment only.
+- [x] Dedicated mainnet RPC for the browser: `api/rpc.py` forwards an allowlist of JSON-RPC methods to the keyed Helius endpoint, so the key stays on the server and the public endpoint is not used.
+- [ ] Rate-limit `/api/rpc` and `/api/devnet` per client (for example Vercel Firewall rules) so nobody can burn the Helius quota.
+
+## 3. Code (beyond the network config in this change)
+
+Done in this change:
+
+- [x] A single network table on each side (`settlement/network.mjs`, `api/_network.py`). It holds the genesis hash, wallet chain, RPC, TEE policy, Helius host and the prefixes of signed messages.
+- [x] Settlement, signature combining, the relay and the room service read their network from that table. Devnet keeps its existing strings, so live rooms are unaffected.
+- [x] Mainnet uses its own prefixes for signed messages (`opal-mainnet-v1`, `Opal Desk | Mainnet relay session | No transfer`, `Opal Desk | Mainnet quote | No transfer`), so a Devnet signature can't be replayed on mainnet.
+- [x] The Devnet integration wallets that can use the relay without a room are disabled on mainnet.
+- [x] The hand-checked Devnet list of settled swaps is not shown on a mainnet deployment.
+- [x] The page takes its network from the deployment (`/api/network`, set by `OPAL_NETWORK`). On mainnet it uses each coin's real mint and symbol, links Solscan without `?cluster=devnet`, signs the mainnet quote prefix and relabels all Devnet wording to mainnet and real funds.
+- [x] Token decimals per network: 6 for the Devnet test tokens, 9 for the real coins. The page, the room service and the settlement bundle use the network's value, and the bundle checks it against the mint account before any wallet prompt.
+- [x] `settlement/check-token-support.mjs <rpc-url>` reports, read-only, whether each tech.fun mint can go through Privacy Rings on that network.
+
+Still open:
+
+- [ ] **Finish the interrupted-swap work first.** Resuming a swap after a reload is the first task in the project brief. Its acceptance test covers reloads after the deposit, after the first signature and after submission, and checks that a second click never deposits or swaps twice. It must pass before real funds.
+- [ ] A coin whose decimals differ from the network's value (6 on Devnet, 9 on mainnet) is refused. Per-coin decimals would be needed only if such a coin is added.
+- [ ] Token-2022 mints. Find out whether any tech.fun coin uses Token-2022 extensions (such as transfer fees or hooks) and how Privacy Rings handles them.
+- [ ] Token-2022: the page reads public balances from the classic SPL Token program only. If a tech.fun coin is a Token-2022 mint, add that program to the balance read.
+- [ ] Landing page and docs (`index.html`, `handbook.js`, `preview/`) still describe Devnet. The room page itself relabels on mainnet.
+- [ ] Holdings check on the server. Today the page limits an offer to the wallet's holdings, but the service doesn't check this. Not done, because the service can't check it cleanly: it sees a quantity only for public offers (invite-room terms are encrypted), it can't read private balances, and the page lets a seller offer more than its public holding when the rest is in its private Opal balance. A failed holding can't settle anyway (the swap is atomic), so the remaining risk is spam offers. Decide whether a public-holdings check on public sell offers, without the private-balance option, is wanted on mainnet.
+- [ ] Signing window. The seller has about a minute after the buyer signs. Decide whether that is acceptable with real funds, or show a clear countdown.
+- [ ] Wallets. Run full tests with Phantom and Solflare, on desktop and mobile, against mainnet-style transactions, including wallets that add their own instructions (compute budget, Lighthouse guards).
+- [ ] Withdrawals. So far they have run only with the automated test adapter. Run them with real wallet extensions.
+- [x] Early-access allowlist: while `early_access_wallets` in `api/_network.py` is not empty, only those wallets can sign room actions on mainnet. It holds the two team test wallets `11111111111111111111111111111111` and `4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi`.
+- [ ] Trade-size cap for the first phase, enforced in the service and in the page. Page and bundles done: `max_lamports` in `api/_network.py`, `maxLamports` in `settlement/network.mjs` and the mainnet `NET` in `public/room.js` (0.01 SOL), kept in step by `api/_network_tables_test.py`. The page refuses an offer, quote or acceptance above it, and both settlement bundles refuse before any wallet prompt, so one honest side is enough to stop an over-cap swap. The service can't enforce it: quotes and asks are end-to-end encrypted, so it never sees a SOL total. Enforcing it there would mean sending the total to the service in clear on mainnet, which changes the privacy table in the README. Decide whether page plus bundle is enough.
+- [x] A kill switch that stops new rooms and new swap signatures without a redeploy. Existing private balances must still be withdrawable. A `pause` row in `opal_service_flags` (or `OPAL_PAUSE=1`) makes `api/rooms.py` refuse new rooms, offers, quotes, acceptances and swap parts within 10 seconds. Reading rooms, declining, chain lookups and the relay keep working. How to flip it: [RUNBOOK.md](RUNBOOK.md). Tests: `api/_kill_switch_test.py`, `settlement/rooms_api_test.py`.
+- [ ] Withdrawing a deposit when no swap happened. The room page offers a withdrawal only after the room's swap is final, so a wallet that deposited for a swap that never happened (the other side left, the room was paused or expired) can't take that deposit back through Opal. The funds stay in its private balance. Fix together with the interrupted-swap work, without letting a withdrawal spend a prepared payment.
+- [ ] A standalone withdrawal tool for wallets whose keys come from Opal's fallback message (`Opal Desk private balance key`), so they can withdraw if Opal is down. See [RUNBOOK.md](RUNBOOK.md).
+
+## 4. Copy and UI
+
+- [x] The room page states the network and "real funds" on mainnet, from the network config.
+- [ ] Same for the landing page, docs and FAQ.
+- [ ] Before the first wallet prompt, show the role, token, quantity, total SOL, network and the mint to check. Mainnet mints link to Solscan without `?cluster=devnet`.
+- [ ] Use official token images and mints for real coins. Mark a future Opal token "Coming soon" while it has no confirmed contract.
+- [ ] Don't describe tech.fun automatic submission, a partnership or mainnet trading as available until each is confirmed. The README states that Opal Desk is not affiliated with tech.fun.
+- [ ] Document the privacy limits in the UI and docs. Deposits and withdrawals are public. Swap signers and the program call are public. In a public offer the service holds the room key. In an invite room, anyone with the link can read the quote.
+
+## 5. Operations
+
+- [ ] A separate mainnet deployment with its own domain, database, keys and environment. Never point Devnet and mainnet at the same database.
+- [ ] Monitoring and alerts for relay errors, RPC errors, failed simulations, swaps stuck between signatures, and Helius quota.
+- [ ] An incident runbook: who decides, how to pause, how to tell users, and how users withdraw if Opal is down. Their private balance belongs to their wallet keys, not to Opal. Draft in [RUNBOOK.md](RUNBOOK.md). Still needs the on-call names, the founder's deputy and the status channels, and the founder's sign-off.
+- [ ] Key handling. No Opal server key can move user funds. Keep it that way, and document it as a security property. Stated in [RUNBOOK.md](RUNBOOK.md); the security review should confirm it.
+- [ ] Backups and a retention policy for room data, which is encrypted terms plus wallet addresses and timing.
+
+## 6. Rollout (each step needs the founder's go-ahead)
+
+1. Mainnet deployment behind access control, with no public link, with both flags still locked. Run it as a read-only smoke test: genesis check, pool check, TEE attestation.
+2. Unlock in a reviewed commit, linking the audit and the written approval.
+3. Team-only trades with small amounts, using the team's own wallets, at a low cap.
+4. Invite-only rooms for a small group of named community members, with the cap still in place.
+5. Public offers, once there is a clean record and monitoring has proven itself.
+
+Every step has a written rollback: lock the flag, redeploy, and tell users how to withdraw.

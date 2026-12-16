@@ -15,6 +15,10 @@ from urllib.request import Request, urlopen
 import psycopg
 from psycopg.rows import dict_row
 
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _network import active_network, helius_key  # noqa: E402
+
 
 class Problem(Exception):
     def __init__(self, status, message):
@@ -22,15 +26,16 @@ class Problem(Exception):
         super().__init__(message)
 
 
-DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+# The Privacy Rings program has the same ID on Devnet and mainnet (helius.dev/docs/privacy/addresses).
 SHIELDED_POOL = "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
 
 
 def settlement_network():
-    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    net = active_network()
+    api_key = helius_key(net)
     if not api_key:
         return {"network": "unconfigured"}
-    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+    endpoint = net["helius"] + "/?" + urlencode({"api-key": api_key})
     requests = [
         {"id": 1, "method": "getGenesisHash"},
         {"id": 2, "method": "getAccountInfo", "params": [SHIELDED_POOL,
@@ -42,8 +47,8 @@ def settlement_network():
         with urlopen(request, timeout=5) as response:
             by_id = {r["id"]: r["result"] for r in json.load(response)}
         account = by_id[2]["value"]
-        if by_id[1] == DEVNET_GENESIS and account and account["executable"] is True:
-            return privacy_services(api_key)
+        if by_id[1] == net["genesis"] and account and account["executable"] is True:
+            return privacy_services(api_key, net)
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return {"network": "unverified"}
@@ -81,10 +86,11 @@ def reference_price(coin):
 
 
 def settlement_status(signatures):
-    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    net = active_network()
+    api_key = helius_key(net)
     if not api_key:
-        raise Problem(503, "Devnet lookup unavailable. Please retry.")
-    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+        raise Problem(503, net["label"] + " lookup unavailable. Please retry.")
+    endpoint = net["helius"] + "/?" + urlencode({"api-key": api_key})
     requests = [{"jsonrpc": "2.0", "id": 1, "method": "getGenesisHash"},
         {"jsonrpc": "2.0", "id": 2, "method": "getSignatureStatuses",
             "params": [signatures, {"searchTransactionHistory": True}]}]
@@ -92,7 +98,7 @@ def settlement_status(signatures):
     try:
         with urlopen(request, timeout=8) as response:
             by_id = {r["id"]: r["result"] for r in json.load(response)}
-        if by_id[1] != DEVNET_GENESIS:
+        if by_id[1] != net["genesis"]:
             raise ValueError
         value = by_id[2]["value"]
         if not isinstance(value, list) or len(value) != len(signatures):
@@ -100,7 +106,7 @@ def settlement_status(signatures):
         return {"value": [None if item is None else {"slot": item["slot"], "err": item["err"],
             "confirmationStatus": item["confirmationStatus"]} for item in value]}
     except (OSError, ValueError, KeyError, TypeError):
-        raise Problem(503, "Devnet lookup unavailable. Please retry.")
+        raise Problem(503, net["label"] + " lookup unavailable. Please retry.")
 
 
 # Swaps that finalized on Devnet before the service kept a list, checked by hand on chain:
@@ -126,10 +132,11 @@ def base58_hex(text):
 
 def settled_swap(signature, wallets):
     """Block time of a finalized swap signed by exactly these two wallets through the pool, else None."""
-    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    net = active_network()
+    api_key = helius_key(net)
     if not api_key:
         return None
-    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+    endpoint = net["helius"] + "/?" + urlencode({"api-key": api_key})
     body = {"jsonrpc": "2.0", "id": 1, "method": "getTransaction", "params": [signature,
         {"commitment": "finalized", "maxSupportedTransactionVersion": 1, "encoding": "json"}]}
     request = Request(endpoint, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -148,9 +155,9 @@ def settled_swap(signature, wallets):
     return None
 
 
-def privacy_services(api_key):
+def privacy_services(api_key, net):
     # Fixed endpoint and public test address. Never forward room terms or wallet IDs.
-    root = "https://devnet.helius-rpc.com/v1/spr/"
+    root = net["helius"] + "/v1/spr/"
     method = "getUserRecords"
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
                        "params": {"owners": ["11111111111111111111111111111111"]}}).encode()
@@ -168,7 +175,7 @@ def privacy_services(api_key):
             if service == "indexer":
                 valid = isinstance(data.get("result", {}).get("records"), list)
             else:
-                # The signing client must independently verify evidence against the Devnet policy.
+                # The signing client must independently verify evidence against the network's signed TEE policy.
                 valid = bool(data.get("evidence") and data.get("hpke_public_key"))
             states[service] = "reachable" if valid else "unexpected response"
         except HTTPError as exc:
@@ -192,13 +199,43 @@ def verified_wallet(data, host, payload):
     if abs(time.time() - int(stamp)) > 120:
         raise Problem(403, "Signature expired. Sign again.")
     commitment = hashlib.sha256(payload.encode()).hexdigest()
-    message = "\n".join(["Opal Desk | Devnet quote only | No transfer",host,data["id"],
+    message = "\n".join([active_network()["quote_domain"],host,data["id"],
                          data["action"],wallet,stamp,commitment])
     try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(wallet)).verify(bytes.fromhex(signature),message.encode())
     except InvalidSignature:
         raise Problem(403, "Wallet signature could not be verified.")
+    early = active_network()["early_access_wallets"]
+    if early and wallet not in {base58_hex(address) for address in early}:
+        raise Problem(403, "Opal Desk on mainnet is in early access. This wallet is not on the list yet.")
     return wallet
+
+
+# Kill switch. While paused, the service opens no rooms, takes no offers, quotes or acceptances and
+# stores no new swap parts. Reading a room, declining, chain lookups and the relay keep working, so a
+# wallet can still see its room and withdraw after a finalized swap. Flipped without a redeploy by a
+# row in opal_service_flags (docs/mainnet/RUNBOOK.md) or by OPAL_PAUSE=1 in the deployment.
+PAUSED_MESSAGE = ("Opal Desk is paused by its operator. New rooms, offers, quotes and swap signatures are on hold. "
+                  "Nothing moved. Your private balance stays with your wallet.")
+FLAG_TTL = 10  # seconds a function instance keeps the flag before reading it again
+_flags = {"at": None, "paused": False}
+
+
+def paused(db):
+    """True while the operator has paused new trading. Read per request, cached for FLAG_TTL seconds."""
+    if os.environ.get("OPAL_PAUSE", "").strip().lower() in ("1", "true", "yes"):
+        return True
+    now = time.monotonic()
+    if _flags["at"] is not None and now - _flags["at"] < FLAG_TTL:
+        return _flags["paused"]
+    row = db.execute("SELECT enabled FROM opal_service_flags WHERE name='pause'").fetchone()
+    _flags.update(at=now, paused=bool(row and row["enabled"]))
+    return _flags["paused"]
+
+
+def refuse_if_paused(db):
+    if paused(db):
+        raise Problem(503, PAUSED_MESSAGE)
 
 
 def run(db, data, auth, host):
@@ -206,6 +243,8 @@ def run(db, data, auth, host):
     if action == "reference_price":
         return reference_price(data.get("coin", "tech"))
     if action == "offers":
+        if paused(db):
+            return {"offers": [], "paused": True}
         rows = db.execute("""SELECT o.room,o.side,o.qty,o.coin FROM opal_offers o
             JOIN opal_rooms r ON r.id=o.room WHERE r.expires>now() AND o.claimed=false
             ORDER BY r.expires DESC LIMIT 100""").fetchall()
@@ -215,10 +254,13 @@ def run(db, data, auth, host):
         rows = db.execute("SELECT signature,settled FROM opal_settled ORDER BY settled DESC LIMIT 100").fetchall()
         seen = {r["signature"] for r in rows}
         swaps = [{"signature":r["signature"],"at":r["settled"]} for r in rows]
-        swaps += [{"signature":s,"at":t} for s,t in SEED_SETTLED if s not in seen]
+        if active_network()["name"] == "devnet":  # The seed list holds Devnet signatures only.
+            swaps += [{"signature":s,"at":t} for s,t in SEED_SETTLED if s not in seen]
         swaps.sort(key=lambda swap: -swap["at"])
         return {"swaps":swaps[:100]}
     room = field(data, "id", r"[a-f0-9]{32}")
+    if action in ("claim", "create"):
+        refuse_if_paused(db)
     if action == "claim":
         if not re.fullmatch(r"Bearer [a-f0-9]{64}",auth):
             raise Problem(403,"Missing claimant credential.")
@@ -242,10 +284,11 @@ def run(db, data, auth, host):
         listing = ""
         if data.get("public") is True:
             side = field(data,"side",r"Buy|Sell")
-            qty = field(data,"qty",r"(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,6})?")
-            # Exact check in base units (6 decimals). No floating point.
+            places = active_network()["token_decimals"]
+            qty = field(data,"qty",r"(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,%d})?" % places)
+            # Exact check in base units (the network's token decimals). No floating point.
             whole, _, fraction = qty.partition(".")
-            if int(whole + fraction.ljust(6, "0")) <= 0:
+            if int(whole + fraction.ljust(places, "0")) <= 0:
                 raise Problem(400,"Enter a positive quantity.")
             room_key = field(data,"roomKey",r"[A-Za-z0-9_-]{43}")
             listing = "|public|" + side + "|" + qty + "|" + room_key
@@ -288,6 +331,7 @@ def run(db, data, auth, host):
             raise Problem(409, "This offer was already accepted. Reload the room.")
         if row["fresh"] and not declined:
             raise Problem(409, "Your current offer is still open. Wait for the decision or until it expires.")
+        refuse_if_paused(db)
         quote = field(data, "quote", r"[A-Za-z0-9_-]{40,1600}")
         if quote == row["quote"]:
             raise Problem(409, "This offer was already sent.")
@@ -318,6 +362,7 @@ def run(db, data, auth, host):
         if signers and verified_wallet(data,host,row["quote"]) != signers["creator"]:
             raise Problem(403, "Use the wallet that created this room.")
         if action == "accept":
+            refuse_if_paused(db)  # A decline still goes through: it stops a deal.
             db.execute("UPDATE opal_rooms SET accepted=true WHERE id=%s", (room,))
             return {"accepted": True, "revision": row["revision"]}
         db.execute("UPDATE opal_rooms SET declined=revision WHERE id=%s", (room,))
@@ -335,6 +380,7 @@ def run(db, data, auth, host):
             # order. The payments ("leg") stay fixed for the room, so only one round can settle.
             phase = field(data, "phase", r"leg|receipt|signature(?:/(?:[1-9]|1[0-9]))?")
             payload = field(data, "payload", r"[A-Za-z0-9_-]{40,64000}")
+            refuse_if_paused(db)
             if "/" in phase:
                 earlier = int(phase[10:]) - 1
                 if not db.execute("SELECT 1 FROM opal_swap_parts WHERE room=%s AND phase=%s",
@@ -377,7 +423,7 @@ def run(db, data, auth, host):
             "terms":row["terms"], "quote":row["quote"], "accepted":row["accepted"],
             "fresh":bool(row["fresh"]) and not declined, "declined":declined, "revision":row["revision"],
             "seated":bool(signers and signers["trader"]), "now":row["now"].isoformat(),
-            "role":"owner" if owner else "guest",
+            "role":"owner" if owner else "guest", "paused":paused(db),
             "deadline":row["deadline"].isoformat() if row["deadline"] else None,
             "expires":row["expires"].isoformat()}
 
@@ -438,6 +484,10 @@ class handler(BaseHTTPRequestHandler):
                     db.execute("SELECT pg_advisory_xact_lock(724023)")
                     db.execute("""CREATE TABLE IF NOT EXISTS opal_settled(signature text PRIMARY KEY,
                         room text UNIQUE NOT NULL, settled bigint NOT NULL)""")
+                if not db.execute("SELECT to_regclass('opal_service_flags') AS name").fetchone()["name"]:
+                    db.execute("SELECT pg_advisory_xact_lock(724024)")
+                    db.execute("""CREATE TABLE IF NOT EXISTS opal_service_flags(name text PRIMARY KEY,
+                        enabled boolean NOT NULL DEFAULT false, note text, updated timestamptz NOT NULL DEFAULT now())""")
                 migrate(db)
                 result = run(db, data, self.headers.get("Authorization", ""), self.headers.get("Host",""))
             status = 200

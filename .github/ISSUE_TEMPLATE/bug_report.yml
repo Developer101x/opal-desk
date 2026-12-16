@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in the site or the quote room does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Opal Desk is a Solana Devnet preview with test tokens. **Never paste a seed phrase, a private key or a full invitation link.** The part of an invitation link after `#` is the room key.
+        If the problem could put funds or quotes at risk, report it privately instead (SECURITY.md).
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - Home page or docs
+        - Creating a room or an offer
+        - Quote, counter-offer or accept
+        - Registering the private wallet or depositing
+        - Signing the shared swap
+        - Receipt or withdrawal
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Your side
+      options: [Seller, Buyer, Not in a room]
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: Step by step, so someone else can do the same.
+      placeholder: |
+        1. Opened /desk.html and connected Phantom
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+      description: Copy the exact message the page showed.
+    validations:
+      required: true
+  - type: input
+    id: wallet
+    attributes:
+      label: Wallet and version
+      placeholder: Phantom 25.x browser extension
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Chrome 143 on macOS, or Safari on iPhone 16
+  - type: input
+    id: signature
+    attributes:
+      label: Devnet transaction signature, if there is one
+      description: Public on chain already. It helps us find the swap.
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Before you submit
+      options:
+        - label: This report contains no seed phrase, private key or full invitation link
+          required: true

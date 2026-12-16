@@ -1,0 +1,23 @@
+name: Idea or request
+description: Suggest a change to the room, the site or the docs
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the trade or task, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: dropdown
+    id: privacy
+    attributes:
+      label: Would this change what the service or the public can see?
+      description: See "What is private" in the README.
+      options: ["No", "Yes", "Not sure"]
+    validations:
+      required: true
