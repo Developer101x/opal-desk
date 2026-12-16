@@ -688,12 +688,12 @@ def test_handler_refuses_malformed_bodies_and_mixed_endpoints():
 
 def test_handler_hides_internal_errors():
     def failing(url, **options):
-        raise RuntimeError("connection to postgresql://opal:hunter2@db.internal/opal failed")
+        raise RuntimeError("connection to db.internal failed for user opal-marker")
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
         reply, _ = post(OFFERS, connect=failing)
     assert reply.status == 503 and json.loads(reply.body) == {"error": "Room service unavailable. Please retry."}
-    assert b"hunter2" not in reply.raw and b"postgresql" not in reply.raw
+    assert b"opal-marker" not in reply.raw and b"db.internal" not in reply.raw
     assert printed.getvalue() == "Room service error RuntimeError\n", "the log names the error type only"
 
 

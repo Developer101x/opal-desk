@@ -402,8 +402,8 @@ def test_a_room_wallet_needs_its_seat_in_an_accepted_room():
     # Nothing of the room credential or the signature goes upstream.
     assert {k.lower() for k in upstream.requests[0].headers} == {"content-type"}
     refused(request, seats=Seats(seated=False))
-    reply = refused(request, seats=Seats(error=RuntimeError("could not connect to postgresql://user:pw@db/opal")))
-    assert b"postgresql" not in reply.raw
+    reply = refused(request, seats=Seats(error=RuntimeError("could not connect to db.internal as opal-marker")))
+    assert b"db.internal" not in reply.raw and b"opal-marker" not in reply.raw
     refused(request, env={"HELIUS_DEVNET_API_KEY": KEY})  # No DATABASE_URL: closed, not open.
 
 
