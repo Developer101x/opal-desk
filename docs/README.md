@@ -19,6 +19,7 @@ Opal Desk is a Solana Devnet preview with test tokens. Mainnet is locked.
 - [Readiness checklist](mainnet/READINESS.md)
 - [Security review scope](mainnet/AUDIT-SCOPE.md)
 - [Incident runbook](mainnet/RUNBOOK.md)
+- [Internal findings](mainnet/FINDINGS.md)
 
 ## For traders
 

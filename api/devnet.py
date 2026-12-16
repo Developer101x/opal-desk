@@ -86,6 +86,9 @@ class handler(BaseHTTPRequestHandler):
         except HTTPError as exc:
             self.send_error(exc.code)
             return
+        except OSError:  # DNS failure, refused connection or timeout
+            self.send_error(502)
+            return
         with response:
             self.send_response(response.status)
             for k in ("Content-Type", "Spr-Tee"):

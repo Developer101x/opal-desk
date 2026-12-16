@@ -175,19 +175,13 @@ def test_upstream_errors_show_a_status_only():
         assert b"elsewhere" not in reply.raw and b"helius" not in reply.raw
 
 
-def test_a_connection_failure_is_not_handled():
-    # FINDING: api/devnet.py:84-88 catches HTTPError only. A DNS failure, refused connection or
-    # timeout (URLError, OSError) leaves do_POST as an unhandled exception, where api/rpc.py answers
-    # 502. The platform then returns its own 500 and logs a traceback. The exception text holds no
-    # key, so this is about a clean error for the browser and quiet logs, not a leak.
+def test_a_connection_failure_is_a_502():
+    # Was a finding: only HTTPError was caught, so a DNS failure, refused connection or timeout left
+    # do_POST as an unhandled exception. The relay now answers 502, as api/rpc.py does.
     wallet = Wallet()
     for error in (urllib.error.URLError("connection refused"), TimeoutError("timed out")):
-        try:
-            send(build(wallet), network=listed(wallet), upstream=Upstream(error=error))
-        except (urllib.error.URLError, TimeoutError) as exc:
-            assert KEY not in str(exc)
-        else:
-            raise AssertionError("the relay now handles connection failures: update this test")
+        reply, _, _ = send(build(wallet), network=listed(wallet), upstream=Upstream(error=error))
+        assert reply.status == 502 and KEY.encode() not in reply.raw
 
 
 def test_missing_provider_key_is_a_503_and_nothing_is_forwarded():

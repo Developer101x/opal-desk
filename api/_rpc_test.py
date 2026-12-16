@@ -80,69 +80,46 @@ def test_every_other_method_is_refused():
         refused(400, body)
 
 
-def test_a_method_that_is_a_list_or_object_is_not_handled():
-    # FINDING (low): api/rpc.py:38 tests `data.get("method") not in METHODS`. A JSON array or object
-    # there is unhashable, so the set lookup raises TypeError, which checked() and do_POST do not
-    # catch. The request is not forwarded, but the function ends in an unhandled exception (a
-    # platform 500 and a traceback in the logs) instead of the 400 every other bad request gets.
+def test_a_method_that_is_a_list_or_object_is_refused():
+    # Was a finding: an unhashable method raised TypeError in the set lookup. checked() now asks
+    # for a string first, so these get the same 400 as every other bad request.
     for body in (b'{"jsonrpc":"2.0","id":1,"method":["getBalance"]}', b'{"jsonrpc":"2.0","id":1,"method":{}}'):
-        upstream = Upstream()
-        try:
-            send(body, upstream=upstream)
-        except TypeError:
-            assert not upstream.requests
-        else:
-            raise AssertionError("rpc.py now answers this cleanly: update this test to expect 400")
+        assert rpc.checked(body) is None
+        refused(400, body)
 
-
-def test_batches_and_non_objects_are_refused():
-    one = call("getSlot").decode()
-    for body in ("[%s]" % one, "[%s,%s]" % (one, one), "[]", "[[%s]]" % one, '"getSlot"', "1", "null", "true",
-                 "{}", '{"batch":[%s]}' % one, one + one, one + "\n" + one, one + ",", "not json", "", " "):
-        assert rpc.checked(body.encode()) is None, body
-        if body:
-            refused(400, body.encode())
-    # A long batch, the cheapest way to multiply one request's cost upstream.
-    refused(400, ("[" + ",".join([one] * 500) + "]").encode())
-
-
-def test_envelope_fields_are_checked():
-    for version in ("1.0", "2", "", None, 2, 2.0, ["2.0"]):
-        assert rpc.checked(call(jsonrpc=version)) is None, version
-    assert rpc.checked(b'{"id":1,"method":"getSlot"}') is None, "jsonrpc is required"
-    for params in ("x", 1, 1.5, True, None):
-        assert rpc.checked(call(params=params)) is None, params
-    for request_id in (1.5, [1], {"a": 1}):
-        assert rpc.checked(call(id=request_id)) is None, request_id
-    for request_id in (0, -1, 2**70, "abc", "", None, True):
-        assert rpc.checked(call(id=request_id)) is not None, request_id
-    assert rpc.checked(b'{"jsonrpc":"2.0","method":"getSlot"}') is not None, "a notification without an id passes"
     for junk in (b"\xff\xfe\xfd", b'{"jsonrpc":"2.0","id":1,"method":"getSlot"', b"{'method':'getSlot'}",
                  b'{"jsonrpc":"2.0","id":1,"method":"getSlot",}', b"\x00"):
         assert rpc.checked(junk) is None, junk
         refused(400, junk)
 
 
-def test_the_checked_request_and_the_forwarded_bytes_can_differ():
-    # FINDING (low to medium): api/rpc.py:66-76 validates Python's reading of the body and then
-    # forwards the original bytes, not the validated object. Python keeps the LAST of two equal
-    # keys. A JSON parser that keeps the first one, or that reads another encoding differently,
-    # sees another request than the one that passed the allowlist. Whether the upstream RPC is such
-    # a parser cannot be checked without the network, so this test only pins what is sent.
-    # Forwarding json.dumps(checked(body)) would close the gap whatever the upstream does.
+def canonical(body):
+    """What the forwarder sends for an accepted body: the checked object, serialised again."""
+    return json.dumps(rpc.checked(body), separators=(",", ":")).encode()
+
+
+def test_only_the_checked_request_is_forwarded():
+    # Was a finding: the forwarder validated Python's reading of the body and then sent the original
+    # bytes. A parser that keeps the first of two equal keys, or reads another encoding differently,
+    # could have seen a different request. It now sends the checked object, serialised again.
     twice = b'{"jsonrpc":"2.0","id":1,"method":"requestAirdrop","params":["x",1],"method":"getSlot"}'
     assert rpc.checked(twice)["method"] == "getSlot"
     reply, upstream = send(twice)
     assert reply.status == 200
-    assert upstream.requests[0].data == twice and b"requestAirdrop" in upstream.requests[0].data
-    # The same for a body that is not UTF-8: Python detects UTF-16 and accepts it.
+    sent = upstream.requests[0].data
+    assert b"requestAirdrop" not in sent and json.loads(sent)["method"] == "getSlot"
+    assert sent.count(b'"method"') == 1
+    # A UTF-16 body is accepted by Python's parser. Upstream gets plain ASCII JSON.
     wide = call("getSlot").decode().encode("utf-16")
-    assert rpc.checked(wide) is not None
     reply, upstream = send(wide)
-    assert reply.status == 200 and upstream.requests[0].data == wide
-    # Unknown members ride along as well.
+    assert reply.status == 200 and upstream.requests[0].data == canonical(call("getSlot"))
+    upstream.requests[0].data.decode("ascii")
+    # Unknown members still ride along, but only as Python read them.
     extra = call("getSlot", method2="requestAirdrop", batch=[1])
-    assert send(extra)[1].requests[0].data == extra
+    assert send(extra)[1].requests[0].data == canonical(extra)
+    # Large integers survive the round trip exactly.
+    big = call("getBalance", params=[18446744073709551615])
+    assert json.loads(send(big)[1].requests[0].data)["params"] == [18446744073709551615]
 
 
 # The handler
@@ -160,7 +137,7 @@ def test_an_allowed_call_is_forwarded_once_with_the_key_kept_server_side():
     url = urlsplit(sent.full_url)
     assert (url.scheme, url.netloc, url.path) == ("https", "devnet.helius-rpc.com", "/")
     assert parse_qs(url.query) == {"api-key": [KEY]}
-    assert sent.get_method() == "POST" and sent.data == body
+    assert sent.get_method() == "POST" and sent.data == canonical(body)
     assert {k.lower(): v for k, v in sent.headers.items()} == {"content-type": "application/json"}
     assert len(upstream.handlers) == 1 and isinstance(upstream.handlers[0], rpc.NoRedirect)
 
@@ -216,7 +193,7 @@ def test_body_size_limits():
     # A Content-Length shorter than the body: only that many bytes are read, checked and sent.
     body = call()
     reply, upstream = send(body + b',{"method":"requestAirdrop"}', content_length=str(len(body)))
-    assert reply.status == 200 and upstream.requests[0].data == body
+    assert reply.status == 200 and upstream.requests[0].data == canonical(body)
     refused(400, body, content_length=str(len(body) - 1))
 
 

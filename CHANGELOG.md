@@ -14,8 +14,14 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - A page for reporting vulnerabilities, `/.well-known/security.txt`, a styled 404 page, `robots.txt` and a sitemap.
 - Link previews: description, Open Graph and X card tags with a share image.
 - Security headers on every response: no framing, no MIME sniffing, HTTPS only, a strict referrer policy on the room page.
+- Tests grew from 26 to more than 120, covering the relay, the RPC forwarder, the room service and amount and signature edge cases. The weaknesses they found are listed in `docs/mainnet/FINDINGS.md`.
 - Continuous integration: settlement tests, room service tests against PostgreSQL, a check that the committed browser bundle matches its source, and a check that fails if mainnet is unlocked.
 - Contributor docs: `CONTRIBUTING.md`, `SECURITY.md`, issue forms, a pull request template, `AGENTS.md`, and `docs/` for architecture, privacy and development.
+
+### Fixed
+
+- The RPC forwarder now sends only the request it checked, and answers a malformed method with a clear error.
+- The relay answers with a clear error when the privacy service cannot be reached.
 
 ### Changed
 

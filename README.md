@@ -82,6 +82,7 @@ Mainnet is locked in code and stays locked until an independent security review 
 - [Readiness checklist](docs/mainnet/READINESS.md): what has to be true first, with evidence per item
 - [Security review scope](docs/mainnet/AUDIT-SCOPE.md)
 - [Incident runbook](docs/mainnet/RUNBOOK.md): how to pause trading and how users withdraw
+- [Internal findings](docs/mainnet/FINDINGS.md): weaknesses our own tests found, fixed and open
 
 ## What's in here
 

@@ -35,7 +35,9 @@ def checked(body):
         data = json.loads(body)
     except (ValueError, UnicodeError):
         return None
-    if not isinstance(data, dict) or data.get("jsonrpc") != "2.0" or data.get("method") not in METHODS:
+    if not isinstance(data, dict) or data.get("jsonrpc") != "2.0":
+        return None
+    if not isinstance(data.get("method"), str) or data["method"] not in METHODS:
         return None
     if not isinstance(data.get("params", []), (list, dict)):
         return None
@@ -63,8 +65,12 @@ class handler(BaseHTTPRequestHandler):
         if not 0 < size <= MAX_BODY:
             return self.reply(413, b'{"error":"Invalid request size."}')
         body = self.rfile.read(size)
-        if checked(body) is None:
+        call = checked(body)
+        if call is None:
             return self.reply(400, b'{"error":"Method not available."}')
+        # Forward what was checked, not the bytes received: a body with a repeated key or another
+        # encoding could otherwise read differently upstream than it did here.
+        body = json.dumps(call, separators=(",", ":")).encode()
         try:
             net = active_network()
         except Exception:
