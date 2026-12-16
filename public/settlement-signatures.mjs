@@ -1,7 +1,7 @@
-// Devnet coordinator for a locally verified Solana message requiring exactly two signatures.
+// Coordinator for a locally verified Solana message requiring exactly two signatures.
 // Input message bytes come from the local settlement builder, never a room peer.
 // Each party signs its compiled message through its wallet transaction API.
-const DEVNET = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+import {networkForGenesis} from '../settlement/network.mjs';
 const same = (left,right) => left.length === right.length && left.every((v,i)=>v===right[i]);
 function unsignedSettlement(compiledTransaction) {
   const baseline = Uint8Array.from(compiledTransaction);
@@ -27,7 +27,8 @@ export async function verifySettlementSignature({compiledTransaction, partial, k
   return signature;
 }
 export async function combineSettlementSignatures({clusterGenesis, compiledTransaction, buyerPartial, sellerPartial, buyerKey, sellerKey}) {
-  if(clusterGenesis!==DEVNET) throw Error('Wrong network');
+  // Throws for an unknown cluster and for mainnet while it is locked.
+  networkForGenesis(clusterGenesis);
   const {baseline, end} = unsignedSettlement(compiledTransaction);
   if(buyerKey.length!==32 || sellerKey.length!==32 || same(buyerKey,sellerKey)) throw Error('Two distinct public keys required');
   for(const [slot,partial,key] of [[0,buyerPartial,buyerKey],[1,sellerPartial,sellerKey]])

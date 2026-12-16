@@ -6,7 +6,8 @@ import {getAddressDecoder,getAddressEncoder,getTransactionEncoder,getTransaction
 import {authorizedPrivateTransactionMaterial} from './node_modules/@heliuslabs/spr/dist/client/ports.js';
 import {compileSwap,verifyPaymentOutput} from './swap.mjs';
 import {combineSettlementSignatures,verifySettlementSignature} from '../public/settlement-signatures.mjs';
-const defaultMint='Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4', genesis='EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+import {network} from './network.mjs';
+const defaultMint='Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4';
 const hex=b=>Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
 const bytes=s=>Uint8Array.from(s.match(/../g)||[],v=>parseInt(v,16));
 const eq=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -15,6 +16,9 @@ const decode=s=>JSON.parse(s,(_,v)=>v && typeof v==='object'&&Object.keys(v).len
 const units=(s,n)=>{const [w,f='']=s.split('.');if(f.length>n)throw Error('Amount exceeds token precision');return BigInt(w+f.padEnd(n,'0'));};
 const insist=(ok,message)=>{if(!ok)throw Error(message);};
 export async function connectRoom(ctx){
+ // Devnet unless the page names another network. A locked mainnet throws here, before any wallet prompt.
+ const net=network(ctx.network||'devnet'),genesis=net.genesis;
+ insist(net.testAssets||ctx.mint,'Name the token mint for this room');
  await initializePoseidon();
  const {provider,role,ownerSells,publish,read}=ctx;
  // The page names the token of this room from its fixed list. Every test token has six decimals.
@@ -34,7 +38,7 @@ export async function connectRoom(ctx){
    if(session&&session.expires-60>Date.now()/1000)return session;
    const pair=await crypto.subtle.generateKey({name:'Ed25519'},false,['sign','verify']);
    const key=hex(new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey))),expires=Math.floor(Date.now()/1000)+3600;
-   const grant=hex(await sign(new TextEncoder().encode(['Opal Desk | Devnet relay session | No transfer',ctx.roomId,me,key,String(expires)].join('\n'))));
+   const grant=hex(await sign(new TextEncoder().encode([net.relayGrant,ctx.roomId,me,key,String(expires)].join('\n'))));
    return session={pair,key,expires,grant};
  }
  async function transport(input,init){
@@ -49,12 +53,12 @@ export async function connectRoom(ctx){
    }
    const body=new Uint8Array(await req.arrayBuffer()),route=url.pathname.slice(1),nonce=url.searchParams.get('nonce')||'',stamp=String(Math.floor(Date.now()/1000));
    const s=await relaySession();
-   const signature=new Uint8Array(await crypto.subtle.sign('Ed25519',s.pair.privateKey,new TextEncoder().encode([ctx.roomId,'opal-devnet-v1',stamp,req.method,route,nonce,hex(new Uint8Array(await crypto.subtle.digest('SHA-256',body)))].join('\n'))));
+   const signature=new Uint8Array(await crypto.subtle.sign('Ed25519',s.pair.privateKey,new TextEncoder().encode([ctx.roomId,net.relayDomain,stamp,req.method,route,nonce,hex(new Uint8Array(await crypto.subtle.digest('SHA-256',body)))].join('\n'))));
    const headers=new Headers(req.headers);headers.set("X-Opal-Room",ctx.roomId);headers.set("Authorization","Bearer "+ctx.roomCredential);
    for(const [k,v] of Object.entries({Owner:me,Method:req.method,Time:stamp,Sig:hex(signature),Session:s.key,Expires:String(s.expires),Grant:s.grant}))headers.set('X-Opal-'+k,v);
    return fetch('/api/devnet?'+new URLSearchParams({route,nonce}),{method:'POST',headers,body,redirect:'error'});
  }
- const client=new SprClient({solanaRpcUrl:'https://api.devnet.solana.com',indexerUrl:'https://opal-sdk.invalid',proverUrl:'https://opal-sdk.invalid',fetch:transport,proverTee:SignedTeePolicy.forNetwork('devnet')});
+ const client=new SprClient({solanaRpcUrl:net.rpcUrl,indexerUrl:'https://opal-sdk.invalid',proverUrl:'https://opal-sdk.invalid',fetch:transport,proverTee:SignedTeePolicy.forNetwork(net.teePolicy)});
  insist(await client.solanaRpc.getGenesisHash().send()===genesis,'Wrong Solana network');
  // Privacy Rings derives the private keys from a wallet signature over an off-chain message.
  // Phantom refuses to sign that envelope. For such a wallet the keys come from a signature over
@@ -66,7 +70,7 @@ export async function connectRoom(ctx){
    keys=LocalKeys.fromDerivationSeed({solanaPublicKey:me,derivationSeed:seed},client.proofService);seed.fill(0);
  }catch(error){
    if(!/cannot sign solana transactions/i.test(error?.message||''))throw error;
-   const text=new TextEncoder().encode(['Opal Desk private balance key','Solana Devnet. No transfer.','This signature unlocks your private balance in Opal Desk.','Sign it only on a site you trust with that balance.','Wallet: '+me,'Version: 1'].join('\n'));
+   const text=new TextEncoder().encode(['Opal Desk private balance key',net.keyMessageNetwork,'This signature unlocks your private balance in Opal Desk.','Sign it only on a site you trust with that balance.','Wallet: '+me,'Version: 1'].join('\n'));
    const seed=Uint8Array.from(await sign(text));
    insist(seed.length===64&&await crypto.subtle.verify('Ed25519',await crypto.subtle.importKey('raw',publicKey,{name:'Ed25519'},false,['verify']),seed,text),'Wallet returned an invalid signature');
    const root=await crypto.subtle.importKey('raw',seed,'HKDF',false,['deriveBits']);seed.fill(0);
@@ -107,7 +111,7 @@ export async function connectRoom(ctx){
  async function submitOwn(tx,label){
    const standard=ctx.wallets().find(w=>w.accounts.some(a=>a.address===me)&&w.features['solana:signTransaction']);
    insist(standard,'Connect a wallet that supports transaction signing');
-   const [result]=await standard.features['solana:signTransaction'].signTransaction({account:standard.accounts.find(a=>a.address===me),chain:'solana:devnet',transaction:getTransactionEncoder().encode(tx)});
+   const [result]=await standard.features['solana:signTransaction'].signTransaction({account:standard.accounts.find(a=>a.address===me),chain:net.chain,transaction:getTransactionEncoder().encode(tx)});
    const signed=getTransactionDecoder().decode(result.signedTransaction);
    // A wallet may adjust a transaction only it signs in two ways: a fresh blockhash, and its own
    // compute-budget instructions for the priority fee. Fee payer, signers, account roles and every
@@ -168,7 +172,7 @@ export async function connectRoom(ctx){
    throw Error(label+' pending · '+signature+' · Check again.');
  }
  const asset=isSeller?mint:SOL_MINT,target=isSeller?qty:sol;
- const symbol=isSeller?token:'Test-SOL',precision=isSeller?6:9;
+ const symbol=isSeller?token:net.solSymbol,precision=isSeller?6:9;
  const shown=amount=>{const digits=amount.toString().padStart(precision+1,'0');return (digits.slice(0,-precision)+'.'+digits.slice(-precision)).replace(/\.?0+$/,'');};
  async function deposit(){
    if(pendingOwn.has('Deposit'))return confirmOwn('Deposit');
@@ -191,7 +195,7 @@ export async function connectRoom(ctx){
    if(pendingOwn.has('Withdrawal'))return confirmOwn('Withdrawal');
    insist((await next()).done,'Withdraw after this room’s swap is final.');
    await balance();
-   const out=isSeller?SOL_MINT:mint,name=isSeller?'Test-SOL':token,places=isSeller?9:6;
+   const out=isSeller?SOL_MINT:mint,name=isSeller?net.solSymbol:token,places=isSeller?9:6;
    const amount=getPrivateTokenBalances(wallet).find(x=>x.mint===out)?.amount||0n;
    insist(amount>0n,'Your private '+name+' balance is empty. Nothing to withdraw.');
    const digits=amount.toString().padStart(places+1,'0'),display=(digits.slice(0,-places)+'.'+digits.slice(-places)).replace(/\.?0+$/,'');
@@ -206,7 +210,7 @@ export async function connectRoom(ctx){
  async function balance(slot){
    await syncWallet({wallet,keys,client,config:slot?{requireSlot:slot}:{}});
    const list=getPrivateTokenBalances(wallet),amount=a=>list.find(x=>x.mint===a)?.amount||0n;
-   return String(Number(amount(mint))/1e6)+' '+token+' · '+String(Number(amount(SOL_MINT))/1e9)+' Test-SOL';
+   return String(Number(amount(mint))/1e6)+' '+token+' · '+String(Number(amount(SOL_MINT))/1e9)+' '+net.solSymbol;
  }
  // This wallet's own private balances in base units, for the room's balance panel.
  async function amounts(){
@@ -258,8 +262,8 @@ export async function connectRoom(ctx){
  const signedText='Swap signed. Waiting for settlement.';
  const expiredBuyer='The last swap signature expired before settlement. No funds moved. Sign the rebuilt swap to continue in this room.';
  const expiredSeller='The last swap signature expired before settlement. No funds moved. Waiting for the SOL buyer to sign the rebuilt swap.';
- const exchange=isSeller?'you send '+ctx.quantity+' '+token+' and receive '+ctx.payment+' Test-SOL.'
-   :'you send '+ctx.payment+' Test-SOL and receive '+ctx.quantity+' '+token+'. Your wallet also pays the network fee.';
+ const exchange=isSeller?'you send '+ctx.quantity+' '+token+' and receive '+ctx.payment+' '+net.solSymbol+'.'
+   :'you send '+ctx.payment+' '+net.solSymbol+' and receive '+ctx.quantity+' '+token+'. Your wallet also pays the network fee.';
  const buyerRole=isSeller?peerRole:role,sellerRole=isSeller?role:peerRole;
  const key=a=>getAddressEncoder().encode(a);
  // Signature rounds. Round 0 is the first swap draft. A later round is opened by the buyer only
@@ -340,7 +344,7 @@ export async function connectRoom(ctx){
      if(isSeller)await matches(baseline,current.buyer.signed,buyer,0);
      const standard=ctx.wallets().find(w=>w.accounts.some(a=>a.address===me)&&w.features['solana:signTransaction']);
      insist(standard,'Connect a Wallet Standard wallet with Solana v1 transaction signing');
-     const [result]=await standard.features['solana:signTransaction'].signTransaction({account:standard.accounts.find(a=>a.address===me),chain:'solana:devnet',transaction:baseline});
+     const [result]=await standard.features['solana:signTransaction'].signTransaction({account:standard.accounts.find(a=>a.address===me),chain:net.chain,transaction:baseline});
      const bytes=Uint8Array.from(result.signedTransaction);
      insist(eq(bytes.slice(0,-128),baseline.slice(0,-128)),'Wallet changed transaction bytes');
      // Store a signature only if it really is this wallet's signature over this swap.

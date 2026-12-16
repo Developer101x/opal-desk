@@ -4,6 +4,8 @@ Private quote rooms for coins launched on tech.fun. A holder offers a fixed amou
 
 **Status: Solana Devnet preview with test tokens.** There is no mainnet version, no Opal token and no independent security review. Do not use it with real funds. Opal Desk is not affiliated with tech.fun.
 
+Mainnet preparation: [readiness checklist](docs/mainnet/READINESS.md) and [security review scope](docs/mainnet/AUDIT-SCOPE.md). Mainnet is locked in code until both are complete.
+
 - Site: https://opal-desk-preview.vercel.app
 - Quote room: https://opal-desk-preview.vercel.app/desk.html
 - Recorded swap, step by step: https://opal-desk-preview.vercel.app/#/how

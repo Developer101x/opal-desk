@@ -15,6 +15,10 @@ from urllib.request import Request, urlopen
 import psycopg
 from psycopg.rows import dict_row
 
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _network import active_network, helius_key  # noqa: E402
+
 
 class Problem(Exception):
     def __init__(self, status, message):
@@ -22,15 +26,16 @@ class Problem(Exception):
         super().__init__(message)
 
 
-DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+# The Privacy Rings program has the same ID on Devnet and mainnet (helius.dev/docs/privacy/addresses).
 SHIELDED_POOL = "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
 
 
 def settlement_network():
-    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    net = active_network()
+    api_key = helius_key(net)
     if not api_key:
         return {"network": "unconfigured"}
-    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+    endpoint = net["helius"] + "/?" + urlencode({"api-key": api_key})
     requests = [
         {"id": 1, "method": "getGenesisHash"},
         {"id": 2, "method": "getAccountInfo", "params": [SHIELDED_POOL,
@@ -42,8 +47,8 @@ def settlement_network():
         with urlopen(request, timeout=5) as response:
             by_id = {r["id"]: r["result"] for r in json.load(response)}
         account = by_id[2]["value"]
-        if by_id[1] == DEVNET_GENESIS and account and account["executable"] is True:
-            return privacy_services(api_key)
+        if by_id[1] == net["genesis"] and account and account["executable"] is True:
+            return privacy_services(api_key, net)
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return {"network": "unverified"}
@@ -81,10 +86,11 @@ def reference_price(coin):
 
 
 def settlement_status(signatures):
-    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    net = active_network()
+    api_key = helius_key(net)
     if not api_key:
-        raise Problem(503, "Devnet lookup unavailable. Please retry.")
-    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+        raise Problem(503, net["label"] + " lookup unavailable. Please retry.")
+    endpoint = net["helius"] + "/?" + urlencode({"api-key": api_key})
     requests = [{"jsonrpc": "2.0", "id": 1, "method": "getGenesisHash"},
         {"jsonrpc": "2.0", "id": 2, "method": "getSignatureStatuses",
             "params": [signatures, {"searchTransactionHistory": True}]}]
@@ -92,7 +98,7 @@ def settlement_status(signatures):
     try:
         with urlopen(request, timeout=8) as response:
             by_id = {r["id"]: r["result"] for r in json.load(response)}
-        if by_id[1] != DEVNET_GENESIS:
+        if by_id[1] != net["genesis"]:
             raise ValueError
         value = by_id[2]["value"]
         if not isinstance(value, list) or len(value) != len(signatures):
@@ -100,7 +106,7 @@ def settlement_status(signatures):
         return {"value": [None if item is None else {"slot": item["slot"], "err": item["err"],
             "confirmationStatus": item["confirmationStatus"]} for item in value]}
     except (OSError, ValueError, KeyError, TypeError):
-        raise Problem(503, "Devnet lookup unavailable. Please retry.")
+        raise Problem(503, net["label"] + " lookup unavailable. Please retry.")
 
 
 # Swaps that finalized on Devnet before the service kept a list, checked by hand on chain:
@@ -126,10 +132,11 @@ def base58_hex(text):
 
 def settled_swap(signature, wallets):
     """Block time of a finalized swap signed by exactly these two wallets through the pool, else None."""
-    api_key = os.environ.get("HELIUS_DEVNET_API_KEY")
+    net = active_network()
+    api_key = helius_key(net)
     if not api_key:
         return None
-    endpoint = "https://devnet.helius-rpc.com/?" + urlencode({"api-key": api_key})
+    endpoint = net["helius"] + "/?" + urlencode({"api-key": api_key})
     body = {"jsonrpc": "2.0", "id": 1, "method": "getTransaction", "params": [signature,
         {"commitment": "finalized", "maxSupportedTransactionVersion": 1, "encoding": "json"}]}
     request = Request(endpoint, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -148,9 +155,9 @@ def settled_swap(signature, wallets):
     return None
 
 
-def privacy_services(api_key):
+def privacy_services(api_key, net):
     # Fixed endpoint and public test address. Never forward room terms or wallet IDs.
-    root = "https://devnet.helius-rpc.com/v1/spr/"
+    root = net["helius"] + "/v1/spr/"
     method = "getUserRecords"
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
                        "params": {"owners": ["11111111111111111111111111111111"]}}).encode()
@@ -168,7 +175,7 @@ def privacy_services(api_key):
             if service == "indexer":
                 valid = isinstance(data.get("result", {}).get("records"), list)
             else:
-                # The signing client must independently verify evidence against the Devnet policy.
+                # The signing client must independently verify evidence against the network's signed TEE policy.
                 valid = bool(data.get("evidence") and data.get("hpke_public_key"))
             states[service] = "reachable" if valid else "unexpected response"
         except HTTPError as exc:
@@ -192,7 +199,7 @@ def verified_wallet(data, host, payload):
     if abs(time.time() - int(stamp)) > 120:
         raise Problem(403, "Signature expired. Sign again.")
     commitment = hashlib.sha256(payload.encode()).hexdigest()
-    message = "\n".join(["Opal Desk | Devnet quote only | No transfer",host,data["id"],
+    message = "\n".join([active_network()["quote_domain"],host,data["id"],
                          data["action"],wallet,stamp,commitment])
     try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(wallet)).verify(bytes.fromhex(signature),message.encode())
@@ -215,7 +222,8 @@ def run(db, data, auth, host):
         rows = db.execute("SELECT signature,settled FROM opal_settled ORDER BY settled DESC LIMIT 100").fetchall()
         seen = {r["signature"] for r in rows}
         swaps = [{"signature":r["signature"],"at":r["settled"]} for r in rows]
-        swaps += [{"signature":s,"at":t} for s,t in SEED_SETTLED if s not in seen]
+        if active_network()["name"] == "devnet":  # The seed list holds Devnet signatures only.
+            swaps += [{"signature":s,"at":t} for s,t in SEED_SETTLED if s not in seen]
         swaps.sort(key=lambda swap: -swap["at"])
         return {"swaps":swaps[:100]}
     room = field(data, "id", r"[a-f0-9]{32}")
