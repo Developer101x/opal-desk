@@ -32,6 +32,8 @@ NETWORKS = {
         "integration_wallets": frozenset({
             "ZJkXbhxpujfYk8efna5AXCMcxLG11dmPmm9zmyeNSET", "GkdJ1FDPjwwWpoz74GV22BiuujYG8ExZM5tdksCQWrqr",
             "HDztFeXQ88jiEiKgFnmc7XjiKsYjsmXJuwpHVSVjU3Cs", "CezetRQXpEeu5kU8zRyyxc6yfYKzBcvffb7DvJVkx2k5"}),
+        # Devnet is open to every wallet.
+        "early_access_wallets": frozenset(),
     },
     "mainnet": {
         "name": "mainnet",
@@ -46,6 +48,11 @@ NETWORKS = {
         "quote_domain": "Opal Desk | Mainnet quote | No transfer",
         # No room-less relay access on mainnet.
         "integration_wallets": frozenset(),
+        # Early access: while this set is not empty, only these wallets may sign room actions
+        # (create, quote, accept, claim) on mainnet. Empty it in a reviewed commit to open to everyone.
+        "early_access_wallets": frozenset({
+            "11111111111111111111111111111111",  # Team test wallet, added 16 Dec 2026.
+        }),
     },
 }
 

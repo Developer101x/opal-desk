@@ -205,6 +205,9 @@ def verified_wallet(data, host, payload):
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(wallet)).verify(bytes.fromhex(signature),message.encode())
     except InvalidSignature:
         raise Problem(403, "Wallet signature could not be verified.")
+    early = active_network()["early_access_wallets"]
+    if early and wallet not in {base58_hex(address) for address in early}:
+        raise Problem(403, "Opal Desk on mainnet is in early access. This wallet is not on the list yet.")
     return wallet
 
 
