@@ -12,13 +12,27 @@ const COINS = [
   // The first test token, fixed supply 1,000. Rooms opened before the coin list existed still settle in it.
   {id:'tech-v2',legacy:true,ref:'tech',symbol:'TECH',name:'tech.fun',image:'/projects/tech-fun.png',test:'Test-TECH v2',devnet:'Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4',mainnet:'7tbuLDPa5RFZcZDPRrJG3PaaDw2g5LEpiawkHhPDtech'},
 ];
+// The network this deployment serves. /api/network sets it before this script runs; Devnet if absent.
+// On mainnet a coin trades as its real mint and symbol, and the legacy test coin is not offered.
+const NET = window.OPAL_NETWORK==='mainnet'
+  ? {name:'mainnet',short:'mainnet',label:'Solana mainnet',rpc:'/api/rpc',cluster:'',sol:'SOL',test:false}
+  : {name:'devnet',short:'Devnet',label:'Solana Devnet',rpc:'https://api.devnet.solana.com',cluster:'?cluster=devnet',sol:'Test-SOL',test:true};
+const mintOf = c => !c ? null : NET.test ? c.devnet : (c.legacy ? null : c.mainnet);
+const nameOf = c => NET.test ? c.test : c.symbol;
 let coin = COINS[0];
-function useCoin(next){
-  coin=next;OpalAmounts.ASSETS.TECH.name=coin.test;
-  const label=document.getElementById('qtyLabel');if(label)label.textContent='Quantity in '+coin.test;
-  const check=document.getElementById('mintCheck');if(check)check.textContent=coin.devnet||'';
+// The static page text is written for Devnet. On mainnet it is relabelled once, before anything is shown.
+if(!NET.test){
+  document.documentElement.dataset.network='mainnet';
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node;node=walker.nextNode())
+    node.nodeValue=node.nodeValue.replace(/test assets only · no real funds/g,'real funds').replace(/ with test assets/g,'').replace(/Devnet/g,'mainnet');
 }
-const RPC = 'https://api.devnet.solana.com';
+function useCoin(next){
+  coin=next;OpalAmounts.ASSETS.TECH.name=nameOf(coin);
+  const label=document.getElementById('qtyLabel');if(label)label.textContent='Quantity in '+nameOf(coin);
+  const check=document.getElementById('mintCheck');if(check)check.textContent=mintOf(coin)||'';
+}
+const RPC = NET.rpc;
 // Public SOL to keep for network fees and the one-time private registration. An estimate, not a quote.
 const FEE_RESERVE = 10000000n;
 const byId = id => document.getElementById(id);
@@ -30,7 +44,7 @@ const pack = arr => btoa(String.fromCharCode(...arr)).replaceAll('+','-').replac
 const unpack = str => Uint8Array.from(atob(str.replaceAll('-','+').replaceAll('_','/')), c => c.charCodeAt(0));
 const digest = async str => hex(new Uint8Array(await crypto.subtle.digest('SHA-256',ascii.encode(str))));
 const keyFor = raw => crypto.subtle.importKey('raw',unpack(raw),'AES-GCM',false,['encrypt','decrypt']);
-const tech = units => A.grouped(A.format(units,'TECH')) + ' ' + coin.test;
+const tech = units => A.grouped(A.format(units,'TECH')) + ' ' + nameOf(coin);
 const sol = lamports => A.format(lamports,'SOL') + ' SOL';
 const cap = word => word[0].toUpperCase() + word.slice(1);
 function unitLine(lamports, units) {
@@ -124,9 +138,12 @@ async function readPublic(){
     if(wallet?.address!==address)return;
     held.sol=BigInt(balance.value);
     // Every tech.fun coin this wallet holds in public, by coin id. One read covers all of them.
-    held.coins=Object.fromEntries(COINS.filter(c=>c.devnet).map(c=>[c.id,accounts.value.filter(a=>a.account.data.parsed.info.mint===c.devnet).reduce((sum,a)=>sum+BigInt(a.account.data.parsed.info.tokenAmount.amount),0n)]));
+    held.coins=Object.fromEntries(COINS.filter(c=>mintOf(c)).map(c=>[c.id,accounts.value.filter(a=>a.account.data.parsed.info.mint===mintOf(c)).reduce((sum,a)=>{const t=a.account.data.parsed.info.tokenAmount;
+      // Amounts in this page and the settlement bundle assume six token decimals.
+      if(t.decimals!==6)throw Error(c.symbol+' does not use six decimals. Opal Desk cannot trade it yet.');
+      return sum+BigInt(t.amount);},0n)]));
     held.tech=held.coins[coin.id]??0n;
-  }catch{held.error='Devnet did not answer. Use "Read balances again".';}
+  }catch(error){held.error=/six decimals/.test(error?.message||'')?error.message:NET.short+' did not answer. Use "Read balances again".';}
   paintWallet();
 }
 async function readPrivate(){
@@ -149,9 +166,9 @@ function paintWallet(){
     const privateNote=latest?.accepted?'Read after you connect your settlement wallet below. That asks for one signature, because only your key can decrypt it.'
       :'Opal can read it once an offer is accepted in this room. Reading asks for one wallet signature, because only your key can decrypt it.';
     const priv=(value,fmt)=>value===null?'Not checked yet':fmt(value);
-    const list=[['Address',code(wallet.address),wallet.name],['Network','Solana Devnet','Opal reads Devnet only. Set your wallet to Devnet before you approve a transaction.']];
+    const list=[['Address',code(wallet.address),wallet.name],['Network','Solana '+NET.short+'','Opal reads '+NET.short+' only. Set your wallet to '+NET.short+' before you approve a transaction.']];
     if(sells!==true)list.push(['Public SOL',pub(held.sol,sol)],['Private SOL, spendable in a swap',priv(held.privateSol,sol),held.privateSol===null?privateNote:'Visible only to you.']);
-    if(sells!==false)list.push(['Public '+coin.test,pub(held.tech,tech)],['Private '+coin.test+', spendable in a swap',priv(held.privateTech,tech),held.privateTech===null?privateNote:'Visible only to you.']);
+    if(sells!==false)list.push(['Public '+nameOf(coin),pub(held.tech,tech)],['Private '+nameOf(coin)+', spendable in a swap',priv(held.privateTech,tech),held.privateTech===null?privateNote:'Visible only to you.']);
     if(sells===true)list.push(['Public SOL, for fees only',pub(held.sol,sol)]);
     list.push(['Reserved for fees',sol(FEE_RESERVE)+' of your public SOL','Estimate for network fees and the one-time private registration. Not counted as spendable.']);
     rows('walletRows',list);
@@ -161,7 +178,7 @@ function paintWallet(){
 // Explains what this participant can cover and what is missing, without counting anything twice.
 function fundingText(sells,need){
   if(!wallet)return '';
-  const publicHeld=sells?held.tech:held.sol,privateHeld=sells?held.privateTech:held.privateSol,fmt=sells?tech:sol,name=sells?coin.test:'SOL';
+  const publicHeld=sells?held.tech:held.sol,privateHeld=sells?held.privateTech:held.privateSol,fmt=sells?tech:sol,name=sells?nameOf(coin):'SOL';
   if(publicHeld===null||held.sol===null)return '';
   const parts=[];
   const covered=privateHeld===null?0n:(privateHeld<need?privateHeld:need),deposit=need-covered;
@@ -173,7 +190,7 @@ function fundingText(sells,need){
   }else{
     const required=deposit+FEE_RESERVE;
     parts.push('You would deposit '+sol(deposit)+' from public SOL. With the fee estimate of '+sol(FEE_RESERVE)+' that takes '+sol(required)+'. You have '+sol(held.sol)+' public.');
-    if(held.sol<required)parts.push('You are '+sol(required-held.sol)+' short. You can still send the offer and add Devnet SOL before settlement.');
+    if(held.sol<required)parts.push('You are '+sol(required-held.sol)+' short. You can still send the offer and add '+NET.short+' SOL before settlement.');
   }
   if(sells&&held.sol<FEE_RESERVE)parts.push('For fees keep about '+sol(FEE_RESERVE)+' public SOL. You have '+sol(held.sol)+'.');
   if(!sells){const most=(privateHeld||0n)+(held.sol>FEE_RESERVE?held.sol-FEE_RESERVE:0n);parts.push('The most you could fund today is '+sol(most)+(privateHeld===null?', from public SOL after the fee estimate.':', private plus public SOL after the fee estimate.'));}
@@ -207,7 +224,7 @@ async function loadReference(){
 const referenceTotal=units=>reference?units*reference.perTech/1000000n:0n;
 const referenceNote=units=>{
   const total=referenceTotal(units);
-  return reference&&total?'Reference: real '+coin.symbol+' trades near '+sol(reference.perTech)+' each on mainnet ('+reference.dex+' pool, read from '+reference.source+' at '+new Date(reference.at*1000).toLocaleTimeString()+'). For '+tech(units)+' that is about '+sol(total)+'. '+coin.test+' has no market value.'
+  return reference&&total?'Reference: real '+coin.symbol+' trades near '+sol(reference.perTech)+' each on mainnet ('+reference.dex+' pool, read from '+reference.source+' at '+new Date(reference.at*1000).toLocaleTimeString()+'). For '+tech(units)+' that is about '+sol(total)+'.'+(NET.test?' '+nameOf(coin)+' has no market value.':'')
     :'No reference price is available right now. Name your own total.';
 };
 
@@ -218,18 +235,18 @@ function paintCoins(){
   if(!box.querySelector('label')){
     for(const item of COINS.filter(c=>!c.legacy)){
       const label=document.createElement('label'),input=document.createElement('input'),img=document.createElement('img'),text=document.createElement('span'),b=document.createElement('b'),small=document.createElement('small'),right=document.createElement('span');
-      input.type='radio';input.name='coin';input.value=item.id;input.disabled=!item.devnet;input.checked=item===coin;
+      input.type='radio';input.name='coin';input.value=item.id;input.disabled=!mintOf(item);input.checked=item===coin;
       img.src=item.image;img.alt='';img.width=32;img.height=32;
       b.textContent=item.name+' · '+item.symbol;
-      small.textContent=item.devnet?'Devnet test token: '+item.test+(item.mainnet?'':'. No market price yet.'):'No Devnet test token yet.';
+      small.textContent=!NET.test?(mintOf(item)?'Mint '+mintOf(item):'Not available on mainnet yet.'):mintOf(item)?'Devnet test token: '+nameOf(item)+(item.mainnet?'':'. No market price yet.'):'No Devnet test token yet.';
       text.append(b,small);right.className='held';right.dataset.coin=item.id;
-      if(!item.devnet)label.setAttribute('data-off','');
+      if(!mintOf(item))label.setAttribute('data-off','');
       label.append(input,img,text,right);box.append(label);
     }
-    box.onchange=e=>{const next=COINS.find(c=>c.id===e.target.value);if(!next?.devnet||next===coin)return;useCoin(next);held.tech=held.coins?(held.coins[next.id]??0n):null;askTouched=false;byId('askTotal').value='';if(!held.coins)readPublic();loadReference();intent();paintWallet();};
+    box.onchange=e=>{const next=COINS.find(c=>c.id===e.target.value);if(!mintOf(next)||next===coin)return;useCoin(next);held.tech=held.coins?(held.coins[next.id]??0n):null;askTouched=false;byId('askTotal').value='';if(!held.coins)readPublic();loadReference();intent();paintWallet();};
   }
-  for(const cell of box.querySelectorAll('.held')){const item=COINS.find(c=>c.id===cell.dataset.coin),amount=held.coins?.[item.id];cell.textContent=!item.devnet||!wallet?'':amount===undefined?'Reading…':'You hold '+A.grouped(A.format(amount,'TECH'));}
-  byId('solHeld').textContent=wallet&&held.sol!==null?'This wallet holds '+sol(held.sol)+' in public SOL on Devnet, for fees and for buying.':'';
+  for(const cell of box.querySelectorAll('.held')){const item=COINS.find(c=>c.id===cell.dataset.coin),amount=held.coins?.[item.id];cell.textContent=!mintOf(item)||!wallet?'':amount===undefined?'Reading…':'You hold '+A.grouped(A.format(amount,'TECH'));}
+  byId('solHeld').textContent=wallet&&held.sol!==null?'This wallet holds '+sol(held.sol)+' in public SOL on '+NET.short+', for fees and for buying.':'';
 }
 function intent(){
   const side=document.querySelector('input[name=side]:checked')?.value,qty=A.parse(byId('qty').value,'TECH');
@@ -238,7 +255,7 @@ function intent(){
   if(side)byId('sideError').textContent='';
   // A wallet offers at most the TECH it holds. Public holdings are read from Devnet.
   const known=wallet&&held.tech!==null,over=known&&qty.units&&qty.units>held.tech;
-  byId('holding').textContent=!coin.devnet?'':!wallet?'Connect your wallet to see how much '+coin.test+' you can offer.':!known?'':'This wallet holds '+tech(held.tech)+' in public. That is the most it can offer'+(held.tech===0n?', so it can only buy by answering an offer, unless it holds '+coin.symbol+' in its private Opal balance.':'.');
+  byId('holding').textContent=!mintOf(coin)?'':!wallet?'Connect your wallet to see how much '+nameOf(coin)+' you can offer.':!known?'':'This wallet holds '+tech(held.tech)+' in public. That is the most it can offer'+(held.tech===0n?', so it can only buy by answering an offer, unless it holds '+coin.symbol+' in its private Opal balance.':'.');
   show('privateHeldBox',!!over);
   if(typed&&!qty.error&&over&&!byId('privateHeld').checked)byId('qtyError').textContent='This wallet holds '+tech(held.tech)+' in public, which is '+tech(qty.units-held.tech)+' less than this block.';
   if(qty.units&&!askTouched){const suggested=referenceTotal(qty.units);byId('askTotal').value=suggested?A.format(suggested,'SOL'):'';}
@@ -246,7 +263,7 @@ function intent(){
   const ask=A.parse(byId('askTotal').value,'SOL');
   byId('askError').textContent=byId('askTotal').value.trim()&&ask.error?ask.error:'';
   paintCoins();
-  const ready=side&&coin.devnet&&qty.units&&ask.units&&(!over||byId('privateHeld').checked);
+  const ready=side&&mintOf(coin)&&qty.units&&ask.units&&(!over||byId('privateHeld').checked);
   show('intent',!!ready);
   if(ready)byId('intent').textContent='You offer '+tech(qty.units)+' for '+sol(ask.units)+' in total ('+unitLine(ask.units,qty.units)+'). The buyer can take that price or name another total. You accept or decline.';
   return ready?{side,qty,ask,over}:null;
@@ -267,8 +284,8 @@ byId('createButton').onclick=()=>perform(async()=>{
   const chosen=intent();
   if(!document.querySelector('input[name=side]:checked')){byId('sideError').textContent='Choose whether you sell or buy TECH.';throw Error('Choose a direction first.');}
   needWallet();
-  if(!coin.devnet)throw Error(coin.name+' has no Devnet test token yet, so it cannot be offered in this preview.');
-  if(held.tech===null)throw Error('Your '+coin.test+' balance is not read yet. Use "Read balances again".');
+  if(!mintOf(coin))throw Error(coin.name+(NET.test?' has no Devnet test token yet, so it cannot be offered in this preview.':' is not available on mainnet yet.'));
+  if(held.tech===null)throw Error('Your '+nameOf(coin)+' balance is not read yet. Use "Read balances again".');
   if(!chosen){const typedQty=A.parse(byId('qty').value,'TECH');if(typedQty.error)byId('qtyError').textContent=typedQty.error;const typedAsk=A.parse(byId('askTotal').value,'SOL');if(typedAsk.error)byId('askError').textContent=typedAsk.error;throw Error('Check the quantity and your asking total. A wallet offers at most the TECH it holds.');}
   const qty=chosen.qty.text,side=chosen.side;
   id=hex(random(16));token=hex(random(32));inviteToken=hex(random(32));rawKey=pack(random(32));key=await keyFor(rawKey);
@@ -286,7 +303,7 @@ async function refresh(){
   const data=await api('read');
   const details=await decrypt('terms',data.terms);
   const named=COINS.find(c=>c.id===(details.coin||'tech-v2'));
-  if(!named?.devnet)throw Error('This room names a coin this page cannot trade. Nothing was agreed. Open a new room.');
+  if(!mintOf(named))throw Error('This room names a coin this page cannot trade. Nothing was agreed. Open a new room.');
   if(named!==coin){useCoin(named);held.tech=held.coins?(held.coins[named.id]??0n):null;if(!held.coins)readPublic();loadReference();}
   const qty=A.parse(String(details.qty),'TECH');
   if(qty.error||!['Buy','Sell'].includes(details.side)||details.currency!=='SOL')throw Error('This room holds terms this page cannot read. Nothing was agreed. Open a new room.');
@@ -314,10 +331,10 @@ function paint(){
   byId('lead').textContent=terms.ask?(owner?'You ask '+sol(terms.ask)+' for the whole block. The '+other+' takes that price or names another total. You accept or decline. Nothing moves until both wallets sign the same swap.':'The '+other+' asks '+sol(terms.ask)+' for the whole block. Take that price or name another total. The '+other+' accepts or declines. Nothing moves until both wallets sign the same swap.')
     :owner?'The '+other+(sells?' offers':' asks')+' one total in SOL for the whole block. You accept or decline. Nothing moves until both wallets sign the same swap.'
     :'You name one total in SOL for the whole block. The '+other+' accepts or declines. Nothing moves until both wallets sign the same swap.';
-  rows('facts',[['Direction',sells?'You sell '+coin.symbol+' and receive SOL':'You buy '+coin.symbol+' and pay SOL'],['Asset',coin.test,'Devnet test token for '+coin.name+'. It has no market value.'],
-    ['Mint',link('https://solscan.io/token/'+coin.devnet+'?cluster=devnet',coin.devnet),'Check this address before you sign.'],['Quantity',block],['Price',terms.ask?(owner?'You ask ':'The seller asks ')+sol(terms.ask)+' in total':'One total in SOL, named by the '+(owner?other:'invited trader'),terms.ask?unitLine(terms.ask,terms.units)+'. The buyer can take it or name another total.':undefined],
+  rows('facts',[['Direction',sells?'You sell '+coin.symbol+' and receive SOL':'You buy '+coin.symbol+' and pay SOL'],['Asset',nameOf(coin),NET.test?'Devnet test token for '+coin.name+'. It has no market value.':'The real '+coin.symbol+' token of '+coin.name+'. Real funds.'],
+    ['Mint',link('https://solscan.io/token/'+mintOf(coin)+NET.cluster,mintOf(coin)),'Check this address before you sign.'],['Quantity',block],['Price',terms.ask?(owner?'You ask ':'The seller asks ')+sol(terms.ask)+' in total':'One total in SOL, named by the '+(owner?other:'invited trader'),terms.ask?unitLine(terms.ask,terms.units)+'. The buyer can take it or name another total.':undefined],
     ...(terms.ask?[['Reference',reference?'About '+sol(referenceTotal(terms.units))+' at the mainnet price':'Not available right now',referenceNote(terms.units)]]:[]),
-    ['Network','Solana Devnet, test assets only'],['Room closes',new Date(latest.expires).toLocaleString()],['Your link',owner?'Owner link. Keep it private.':'Trader invitation'+(latest.seated?'':'. The seat is taken when a wallet sends the first offer.')]]);
+    ['Network',NET.test?'Solana Devnet, test assets only':'Solana mainnet, real funds'],['Room closes',new Date(latest.expires).toLocaleString()],['Your link',owner?'Owner link. Keep it private.':'Trader invitation'+(latest.seated?'':'. The seat is taken when a wallet sends the first offer.')]]);
   show('facts',true);
   const total=offer&&sol(offer.lamports),unit=offer&&unitLine(offer.lamports,terms.units);
   let outcome,detail,tone='wait';
@@ -360,7 +377,7 @@ function paint(){
   show('inviteBox',owner&&!!inviteToken&&!latest.accepted);
   show('settlement',!!latest.accepted);
   if(latest.accepted){
-    const pay=sol(offer.lamports).replace(' SOL',' Test-SOL');
+    const pay=sol(offer.lamports).replace(' SOL',' '+NET.sol);
     byId('delivery').textContent='You send '+(sells?block:pay)+' and receive '+(sells?pay:block)+'.';
     showReceipt();
   }
@@ -383,7 +400,7 @@ byId('offer').onsubmit=e=>{e.preventDefault();
   const sells=selling(),block=tech(terms.units);
   draft=amount.units;
   byId('reviewText').textContent=sells?'You ask exactly '+sol(draft)+' in total for your '+block+'.':'You offer exactly '+sol(draft)+' in total for all '+block+'.';
-  rows('reviewRows',[[sells?'You would send':'You would receive',block],[sells?'You would receive':'You would pay',sol(draft)+' in total'],['That is',unitLine(draft,terms.units)],['Mint',code(coin.devnet)]]);
+  rows('reviewRows',[[sells?'You would send':'You would receive',block],[sells?'You would receive':'You would pay',sol(draft)+' in total'],['That is',unitLine(draft,terms.units)],['Mint',code(mintOf(coin))]]);
   byId('error').textContent='';paint();byId('send').focus();
 };
 byId('edit').onclick=()=>{draft=null;paint();byId('bid').focus();};
@@ -431,7 +448,7 @@ if(!location.hash && /^[a-f0-9]{32}$/.test(offerId||'')){
    if(!found||qty.error){byId('heading').textContent='This offer is no longer open.';byId('lead').textContent='Another wallet took it, or the room closed after 24 hours. No funds moved. Open your own room or pick another offer.';show('claimOffer',false);show('claimButton',false);show('createHint',false);claimGone=true;return;}
    const buys=found.side==='Sell';
    byId('heading').textContent='You would '+(buys?'buy ':'sell ')+tech(qty.units)+'.';
-   byId('lead').textContent='This is a public request on Solana Devnet. The '+(buys?'seller':'buyer')+' waits for one total in SOL for the whole block. Taking it gives your wallet the only seat in this room. It moves no funds.';
+   byId('lead').textContent='This is a public request on Solana '+NET.short+'. The '+(buys?'seller':'buyer')+' waits for one total in SOL for the whole block. Taking it gives your wallet the only seat in this room. It moves no funds.';
  }).catch(()=>{});
  byId('claimButton').onclick=()=>perform(async()=>{
    needWallet();
@@ -473,7 +490,7 @@ function paintPath(owner,sells,other,verb){
     b.textContent=title;span.textContent=note;li.append(b,span);
     li.toggleAttribute('data-done',i<at);li.toggleAttribute('data-on',i===at);if(i===at)li.setAttribute('aria-current','step');
     return li;}));
-  byId('pathLead').textContent=settleAt===5?'This room is complete. Nothing is left to do.':latest.accepted?'Where this room stands. Steps 3 to 5 happen under “Settle on Devnet”.'
+  byId('pathLead').textContent=settleAt===5?'This room is complete. Nothing is left to do.':latest.accepted?'Where this room stands. Steps 3 to 5 happen under “Settle on '+NET.short+'”.'
     :!owner&&latest.fresh?'Your '+verb+' is sent. This is what follows.':'What happens in this room, in order.';
   show('pathBox',true);
 }
@@ -489,7 +506,7 @@ function showReceipt(signature){
   const sells=selling(),block=tech(terms.units),pay=sol(offer.lamports);
   byId('receiptMine').textContent='You received '+(sells?pay:block)+' in your private balance and sent '+(sells?block:pay)+'.';
   const mine=sells?held.privateSol:held.privateTech;
-  rows('receiptRows',[['Swap signature',link('https://solscan.io/tx/'+signature+'?cluster=devnet',signature),'The same signature for both sides. Opens Solscan on Devnet.'],
+  rows('receiptRows',[['Swap signature',link('https://solscan.io/tx/'+signature+NET.cluster,signature),'The same signature for both sides. Opens Solscan on '+NET.short+'.'],
     ['Your private balance',mine===null?'Not checked yet':(sells?sol(held.privateSol):tech(held.privateTech)),mine===null?'Connect your settlement wallet to read it. Only you can see it.':'Visible only to you.']]);
   byId('receiptNote').textContent='This swap is final. If your private balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again.';
   show('receipt',true);show('advance',false);show('advanceHint',false);paintStage('finalized');
@@ -500,9 +517,9 @@ byId('networkCheck').onclick = () => perform(async () => {
   try {
     const {network,indexer,prover} = await api('settlement_network');
     const messages = {
-      unconfigured: 'Helius Devnet access has not been configured.',
-      unverified: 'The service could not verify the Devnet connection and shielded pool.',
-      pool_verified: 'Devnet pool verified. Privacy indexer: ' + indexer + '. Prover attestation endpoint: ' + prover + '. No funds moved.'
+      unconfigured: 'Helius '+NET.short+' access has not been configured.',
+      unverified: 'The service could not verify the '+NET.short+' connection and shielded pool.',
+      pool_verified: NET.short+' pool verified. Privacy indexer: ' + indexer + '. Prover attestation endpoint: ' + prover + '. No funds moved.'
     };
     byId('networkResult').textContent = messages[network] || messages.unverified;
   } finally {
@@ -548,7 +565,7 @@ async function bind() {
   const pendingParts=new Map();
   const stored=async phase=>(await exchange('swap_read')).parts.find(p=>p.role===role&&p.phase===phase)?.payload;
   // The session gets the exact agreed amounts: the quantity and the accepted total in lamports.
-  session=await module.connectRoom({roomId:id,roomCredential:token,progress:msg=>{byId('swapStatus').textContent=msg;},provider,role,ownerSells:terms.side==='Sell',mint:coin.devnet,symbol:coin.test,quantity:A.format(terms.units,'TECH'),payment:A.format(offer.lamports,'SOL'),wallets:()=>Array.from(standardWallets),// Asked in the page, not with a browser dialog: a dialog blocks the wallet and cannot be read by assistive tools reliably.
+  session=await module.connectRoom({roomId:id,roomCredential:token,progress:msg=>{byId('swapStatus').textContent=msg;},provider,role,ownerSells:terms.side==='Sell',network:NET.name,mint:mintOf(coin),symbol:nameOf(coin),quantity:A.format(terms.units,'TECH'),payment:A.format(offer.lamports,'SOL'),wallets:()=>Array.from(standardWallets),// Asked in the page, not with a browser dialog: a dialog blocks the wallet and cannot be read by assistive tools reliably.
     confirm:(text,label)=>new Promise(resolve=>{
       const yes=byId('depositYes'),no=byId('depositNo');yes.textContent=label||'Deposit now';
       const done=answer=>{show('depositConfirm',false);yes.onclick=no.onclick=null;resolve(answer);};
@@ -610,7 +627,7 @@ async function bind() {
       const now=await session.next();paintAdvance(now);
       if(now.done||!now.step)return;
       if(now.step==='setup'){
-        say('Checking your registration on Devnet…');say(await session.register());
+        say('Checking your registration on '+NET.short+'…');say(await session.register());
         say('Checking your private balance…');say(await session.deposit());
         funded=true;say('Verifying and preparing your payment. This can take about 20 seconds…');
         try{say(await session.prepare());}
@@ -619,7 +636,7 @@ async function bind() {
       }
       say(await session[now.step]());
       // The seller signs last. The signatures are valid for about a minute, so the same approval also submits.
-      if(now.step==='authorize'&&session.isSeller){say('Swap signed by both wallets. Submitting to Devnet…');say(await session.settle());}
+      if(now.step==='authorize'&&session.isSeller){say('Swap signed by both wallets. Submitting to '+NET.short+'…');say(await session.settle());}
       return;
     }
   }
@@ -645,13 +662,13 @@ async function bind() {
     await perform(async()=>{
       byId('swapStatus').textContent=await session[name]();
       // The seller signs last. The signatures are valid for about a minute, so the same approval also submits.
-      if(name==='authorize'&&session.isSeller){byId('swapStatus').textContent='Swap signed by both wallets. Submitting to Devnet…';byId('swapStatus').textContent=await session.settle();}
+      if(name==='authorize'&&session.isSeller){byId('swapStatus').textContent='Swap signed by both wallets. Submitting to '+NET.short+'…';byId('swapStatus').textContent=await session.settle();}
     });
     showNext(true).catch(()=>{});
     readPublic();readPrivate().then(()=>{if(!byId('receipt').hidden)showReceipt();});
   };
   // A failed first read must not stop the periodic check below.
-  await showNext(true).catch(()=>{byId('swapNext').textContent='Reading the settlement state from Devnet again. This can take a few seconds.';});
+  await showNext(true).catch(()=>{byId('swapNext').textContent='Reading the settlement state from '+NET.short+' again. This can take a few seconds.';});
   readPrivate().then(()=>{if(!byId('receipt').hidden)showReceipt();});
   // Also runs in a background tab: the other wallet's signature is only valid for about a minute.
   // Timers of a background tab can drop to one per minute, which is longer than a signature lives.

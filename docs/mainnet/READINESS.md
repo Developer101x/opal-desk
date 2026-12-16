@@ -23,7 +23,8 @@ Changing either flag is a release decision, not a code cleanup. Do it in its own
 - [ ] **Confirm token support with Helius.** The mainnet docs list interface PDAs only for SOL, USDC, USDT, JitoSOL and JUP. Find out whether TECH (`7tbuLDPa5RFZcZDPRrJG3PaaDw2g5LEpiawkHhPDtech`) and other tech.fun coins can be deposited, who registers a new mint and what that costs. **This decides whether the product works on mainnet at all.**
 - [ ] Upgrade `@heliuslabs/spr` from `0.9.0-alpha` to a release Helius supports for mainnet (`0.10.0-alpha` came out on 14 December 2026). Read its changelog, then re-run every test and the two-wallet Devnet swap.
 - [ ] Get a Helius plan and a mainnet API key with rate limits that fit the expected traffic. Store it as `HELIUS_MAINNET_API_KEY` in the mainnet deployment only.
-- [ ] Choose a dedicated mainnet RPC for the browser. The public endpoint is rate-limited and not meant for production. `rpcUrl` is `null` for mainnet in `settlement/network.mjs` on purpose, so a build without one fails.
+- [x] Dedicated mainnet RPC for the browser: `api/rpc.py` forwards an allowlist of JSON-RPC methods to the keyed Helius endpoint, so the key stays on the server and the public endpoint is not used.
+- [ ] Rate-limit `/api/rpc` and `/api/devnet` per client (for example Vercel Firewall rules) so nobody can burn the Helius quota.
 
 ## 3. Code (beyond the network config in this change)
 
@@ -34,15 +35,17 @@ Done in this change:
 - [x] Mainnet uses its own prefixes for signed messages (`opal-mainnet-v1`, `Opal Desk | Mainnet relay session | No transfer`, `Opal Desk | Mainnet quote | No transfer`), so a Devnet signature can't be replayed on mainnet.
 - [x] The Devnet integration wallets that can use the relay without a room are disabled on mainnet.
 - [x] The hand-checked Devnet list of settled swaps is not shown on a mainnet deployment.
+- [x] The page takes its network from the deployment (`/api/network`, set by `OPAL_NETWORK`). On mainnet it uses each coin's real mint and symbol, links Solscan without `?cluster=devnet`, signs the mainnet quote prefix and relabels all Devnet wording to mainnet and real funds.
+- [x] Token decimals: the page and the settlement bundle read them from the chain and refuse any mint without 6 decimals instead of moving a wrong amount.
+- [x] `settlement/check-token-support.mjs <rpc-url>` reports, read-only, whether each tech.fun mint can go through Privacy Rings on that network.
 
 Still open:
 
 - [ ] **Finish the interrupted-swap work first.** Resuming a swap after a reload is the first task in the project brief. Its acceptance test covers reloads after the deposit, after the first signature and after submission, and checks that a second click never deposits or swaps twice. It must pass before real funds.
-- [ ] Token decimals. The settlement code assumes every token has 6 decimals (`units(ctx.quantity,6)`, `/1e6`). On mainnet, read the decimals from the mint account and check them against the room terms.
+- [ ] Tokens with other decimals than 6 are refused for now. Supporting them means making `amounts.js` and the bundle precision-aware.
 - [ ] Token-2022 mints. Find out whether any tech.fun coin uses Token-2022 extensions (such as transfer fees or hooks) and how Privacy Rings handles them.
-- [ ] The page network. `public/room.js` hard-codes `RPC = 'https://api.devnet.solana.com'` and Devnet test mints. `public/wallet.js` signs the Devnet quote prefix. Pass the network from one place, so the page, the bundle and the service always agree. Show a blocking error if they differ.
-- [ ] A mainnet bundle. Build a separate output (for example `public/mainnet-room.mjs`) with mainnet as the default. Keep `devnet-room.mjs` unchanged.
-- [ ] Content-Security-Policy. `desk.html` and `index.html` allow `api.devnet.solana.com` only. Add the chosen mainnet RPC on the mainnet deployment.
+- [ ] Token-2022: the page reads public balances from the classic SPL Token program only. If a tech.fun coin is a Token-2022 mint, add that program to the balance read.
+- [ ] Landing page and docs (`index.html`, `handbook.js`, `preview/`) still describe Devnet. The room page itself relabels on mainnet.
 - [ ] Holdings check on the server. Today the page limits an offer to the wallet's holdings, but the service doesn't check this.
 - [ ] Signing window. The seller has about a minute after the buyer signs. Decide whether that is acceptable with real funds, or show a clear countdown.
 - [ ] Wallets. Run full tests with Phantom and Solflare, on desktop and mobile, against mainnet-style transactions, including wallets that add their own instructions (compute budget, Lighthouse guards).
@@ -52,7 +55,8 @@ Still open:
 
 ## 4. Copy and UI
 
-- [ ] Replace "Devnet", "Test-SOL" and "test assets only" throughout the UI, docs and FAQ, with every change driven by the network config. The mainnet UI must state plainly that real funds are involved.
+- [x] The room page states the network and "real funds" on mainnet, from the network config.
+- [ ] Same for the landing page, docs and FAQ.
 - [ ] Before the first wallet prompt, show the role, token, quantity, total SOL, network and the mint to check. Mainnet mints link to Solscan without `?cluster=devnet`.
 - [ ] Use official token images and mints for real coins. Mark a future Opal token "Coming soon" while it has no confirmed contract.
 - [ ] Don't describe tech.fun automatic submission, a partnership or mainnet trading as available until each is confirmed. The README states that Opal Desk is not affiliated with tech.fun.

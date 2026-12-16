@@ -25,3 +25,12 @@ d, m = n.NETWORKS["devnet"], n.NETWORKS["mainnet"]
 for key in ("genesis", "helius", "key_env", "relay_domain", "relay_grant", "quote_domain"):
     assert d[key] != m[key], key
 print("network config ok")
+
+import rpc
+assert rpc.checked(b'{"jsonrpc":"2.0","id":1,"method":"getGenesisHash"}')
+assert rpc.checked(b'{"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AA==",{"encoding":"base64"}]}')
+for body in (b'{"jsonrpc":"2.0","id":1,"method":"getProgramAccounts","params":[]}',
+             b'[{"jsonrpc":"2.0","id":1,"method":"getGenesisHash"}]',
+             b'{"jsonrpc":"2.0","id":1,"method":"requestAirdrop","params":[]}', b'not json'):
+    assert rpc.checked(body) is None, body
+print("rpc allowlist ok")

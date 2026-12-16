@@ -31,3 +31,8 @@ test('every signed-message prefix differs between networks',()=>{
     assert.notEqual(d[k],m[k],k);
   assert.equal(m.genesis,'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d');
 });
+
+test('mainnet browser RPC goes through the room service, never the public endpoint',()=>{
+  assert.equal(describeNetwork('mainnet').rpcUrl,'/api/rpc');
+  assert.equal(describeNetwork('mainnet').short,'mainnet');
+});

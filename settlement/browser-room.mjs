@@ -1,7 +1,7 @@
 import {SprClient,SignedTeePolicy} from '@heliuslabs/spr/client';
 import {Wallet,SOL_MINT} from '@heliuslabs/spr/transaction';
 import {ed25519DerivationMessage,ViewingKey,NullifierKey,ShieldedAddress,ShieldedPublicKey} from '@heliuslabs/spr/keypair';
-import {LocalKeys,syncWallet,initializePoseidon,getPrivateTokenBalances,resolveRegisteredAddress,approveIntent,buildDepositTransaction,buildRegistrationTransaction,buildTransferTransaction,buildWithdrawalTransaction} from '@heliuslabs/spr/wallet';
+import {fetchAssetMetadata,LocalKeys,syncWallet,initializePoseidon,getPrivateTokenBalances,resolveRegisteredAddress,approveIntent,buildDepositTransaction,buildRegistrationTransaction,buildTransferTransaction,buildWithdrawalTransaction} from '@heliuslabs/spr/wallet';
 import {getAddressDecoder,getAddressEncoder,getTransactionEncoder,getTransactionDecoder,getBase58Decoder,getCompiledTransactionMessageDecoder} from '@solana/kit';
 import {authorizedPrivateTransactionMaterial} from './node_modules/@heliuslabs/spr/dist/client/ports.js';
 import {compileSwap,verifyPaymentOutput} from './swap.mjs';
@@ -29,6 +29,8 @@ export async function connectRoom(ctx){
  const me=address(role),peerRole=role==='guest'?'owner':'guest',other=address(peerRole);
  const seller=ownerSells?address('owner'):address('guest'),buyer=seller===me?other:me;
  const isSeller=seller===me;
+ // Amounts are parsed with six decimals for the token. Refuse a mint with any other precision
+ // instead of moving a wrong amount; on mainnet the decimals are read from chain below.
  const qty=units(ctx.quantity,6),sol=units(ctx.payment,9);
  const sign=async message=>{insist(provider.publicKey.toString()===me,'Wallet changed');const result=await provider.signMessage(message);return result.signature||result;};
  // One wallet signature opens a relay session for this room. An in-tab session key then signs
@@ -58,8 +60,9 @@ export async function connectRoom(ctx){
    for(const [k,v] of Object.entries({Owner:me,Method:req.method,Time:stamp,Sig:hex(signature),Session:s.key,Expires:String(s.expires),Grant:s.grant}))headers.set('X-Opal-'+k,v);
    return fetch('/api/devnet?'+new URLSearchParams({route,nonce}),{method:'POST',headers,body,redirect:'error'});
  }
- const client=new SprClient({solanaRpcUrl:net.rpcUrl,indexerUrl:'https://opal-sdk.invalid',proverUrl:'https://opal-sdk.invalid',fetch:transport,proverTee:SignedTeePolicy.forNetwork(net.teePolicy)});
+ const client=new SprClient({solanaRpcUrl:new URL(net.rpcUrl,globalThis.location?.origin).href,indexerUrl:'https://opal-sdk.invalid',proverUrl:'https://opal-sdk.invalid',fetch:transport,proverTee:SignedTeePolicy.forNetwork(net.teePolicy)});
  insist(await client.solanaRpc.getGenesisHash().send()===genesis,'Wrong Solana network');
+ insist((await fetchAssetMetadata(client,mint)).decimals===6,'This token does not use six decimals. Opal Desk cannot trade it yet. Nothing was signed.');
  // Privacy Rings derives the private keys from a wallet signature over an off-chain message.
  // Phantom refuses to sign that envelope. For such a wallet the keys come from a signature over
  // a readable Opal message instead. They are valid Rings keys, but specific to Opal Desk.
@@ -92,7 +95,7 @@ export async function connectRoom(ctx){
  }
  async function register(){
    if(pendingOwn.has('Registration'))return confirmOwn('Registration');
-   if(await identity(me))return 'Your private wallet is registered on Devnet.';
+   if(await identity(me))return 'Your private wallet is registered on '+net.short+'.';
    const tx=await buildRegistrationTransaction({client,owner:me,address:keys.address()});
    if(!tx)return 'Registration already exists. Verify your payment to continue.';
    return submitOwn(tx,'Registration');
@@ -147,7 +150,7 @@ export async function connectRoom(ctx){
    const simulation=await client.solanaRpc.simulateTransaction(wire,{encoding:'base64',sigVerify:true,commitment:'confirmed'}).send();
    if(simulation.value.err){
      const logs=(simulation.value.logs||[]).filter(line=>/failed|error|insufficient|assert/i.test(line)).slice(-2).join(' / ');
-     throw Error(label+' would fail on Devnet, so it was not sent.'+(refreshed?' Your wallet added its own checks to the transaction. Set the wallet to Solana Devnet (in Phantom: Settings, Developer Settings, Testnet Mode) and try again.':' Check your public balance and SOL for fees.')+' Devnet says: '+encode(simulation.value.err)+(logs?' · '+logs:''));
+     throw Error(label+' would fail on '+net.short+', so it was not sent.'+(refreshed?' Your wallet added its own checks to the transaction.'+(net.testAssets?' Set the wallet to Solana '+net.short+' (in Phantom: Settings, Developer Settings, Testnet Mode) and try again.':' Set the wallet to Solana mainnet and try again.'):' Check your public balance and SOL for fees.')+' '+net.short+' says: '+encode(simulation.value.err)+(logs?' · '+logs:''));
    }
    const lifetime=refreshed||tx.lifetimeConstraint?.lastValidBlockHeight===undefined?await client.getLatestBlockhash():tx.lifetimeConstraint;
    const entry={signature,wire,lastValidBlockHeight:BigInt(lifetime.lastValidBlockHeight)};
@@ -164,7 +167,7 @@ export async function connectRoom(ctx){
        if(label==='Deposit'){remember('DepositSlot',{slot:BigInt(status.slot)});await balance(status.slot);}
        forget(label);return label+' confirmed · '+signature;
      }
-     if(!status&&i%8===0&&await lapsed(entry)){forget(label);throw Error(label+' expired before Devnet accepted it. No funds moved. Start it again.');}
+     if(!status&&i%8===0&&await lapsed(entry)){forget(label);throw Error(label+' expired before '+net.short+' accepted it. No funds moved. Start it again.');}
      // The page may have reloaded between the wallet signature and the submission.
      if(!status&&entry.resumed){entry.resumed=false;await client.solanaRpc.sendTransaction(entry.wire,{encoding:'base64',skipPreflight:true}).send().catch(()=>{});}
      await new Promise(resolve=>setTimeout(resolve,1500));
@@ -185,7 +188,7 @@ export async function connectRoom(ctx){
    insist(!local,'Your payment for this room is already prepared. No further deposit is needed.');
    const amount=target-held,decimal=amount.toString().padStart(precision+1,'0');
    const display=decimal.slice(0,-precision)+'.'+decimal.slice(-precision);
-   insist(await (ctx.confirm||(text=>window.confirm(text)))('Deposit '+display+' '+symbol+' from '+me+' into your own private Devnet balance? The deposit is visible on-chain. Network fees apply.','Deposit now'),'Deposit cancelled. Nothing was sent.');
+   insist(await (ctx.confirm||(text=>window.confirm(text)))('Deposit '+display+' '+symbol+' from '+me+' into your own private '+net.short+' balance? The deposit is visible on-chain. Network fees apply.','Deposit now'),'Deposit cancelled. Nothing was sent.');
    const tx=await buildDepositTransaction({client,feePayer:me,recipient:keys.address(),asset,amount,tree:client.tree});
    return submitOwn(tx,'Deposit');
  }
@@ -226,7 +229,7 @@ export async function connectRoom(ctx){
  async function restore(){
    const state=await read(),leg=part(state,role,'leg');
    if(leg&&leg!==local){
-     insist(await identity(me)&&await identity(other),'Both wallets must be registered on Devnet.');
+     insist(await identity(me)&&await identity(other),'Both wallets must be registered on '+net.short+'.');
      await verifyPaymentOutput({ownerHash:parties[other].ownerHash,asset,amount:target,tree:tree()},decode(leg));
      local=leg;
    }
@@ -234,7 +237,7 @@ export async function connectRoom(ctx){
  }
  async function prepare(){
    insist(await identity(me),'Register your private wallet first.');
-   insist(await identity(other),'Waiting for the other wallet to register on Devnet.');
+   insist(await identity(other),'Waiting for the other wallet to register on '+net.short+'.');
    await restore();
    if(local){local=await publish('leg',local);return prepared;}
    await balance(recall('DepositSlot')?.slot);
@@ -255,7 +258,7 @@ export async function connectRoom(ctx){
  }
  async function compiled(lifetime,state){
    const peer=part(state,peerRole,'leg');insist(local&&peer,'Both wallets must prepare their payments first');
-   insist(await identity(me)&&await identity(other),'Both wallets must be registered on Devnet.');
+   insist(await identity(me)&&await identity(other),'Both wallets must be registered on '+net.short+'.');
    const [delivery,payment]=(isSeller?[local,peer]:[peer,local]).map(decode);
    return compileSwap({genesis,buyer:parties[buyer],seller:parties[seller],testMint:mint,quantity:qty,lamports:sol,tree:tree(),lifetime,computeUnitLimit:1400000},delivery,payment);
  }
@@ -309,7 +312,7 @@ export async function connectRoom(ctx){
    const open=list.filter(d=>!gone.has(d.id));
    if(open.length){
      const found=await statuses(open.map(d=>d.id),true);
-     insist(Array.isArray(found)&&found.length===open.length,'Devnet lookup failed. Try again.');
+     insist(Array.isArray(found)&&found.length===open.length,net.short+' lookup failed. Try again.');
      const landed=open.find((d,i)=>(d.status=found[i]));
      if(landed)return {landed,current,dead:false};
      open.forEach(d=>forgetDraft(d.id));
@@ -325,7 +328,7 @@ export async function connectRoom(ctx){
    const state=await restore();
    insist(local&&part(state,peerRole,'leg'),'Both wallets must prepare their payments first');
    const {landed,current,dead}=await review(state);
-   insist(!landed,'This room’s swap is already on Devnet. Confirm settlement instead.');
+   insist(!landed,'This room’s swap is already on '+net.short+'. Confirm settlement instead.');
    const open=current&&!dead,mine=open&&(isSeller?current.seller:current.buyer);
    if(mine){
      // Signed before a reload or in another tab, and still valid: reuse it, never replace it.
@@ -365,12 +368,12 @@ export async function connectRoom(ctx){
    const rpc=client.solanaRpc;const b64=btoa(String.fromCharCode(...wire));
    if(!landed){
      insist(await height('confirmed')<=BigInt(lifetime.lastValidBlockHeight),'The swap signature has just expired. Checking that nothing settled. Check again in a few seconds.');
-     const sim=await rpc.simulateTransaction(b64,{encoding:'base64',sigVerify:true}).send();insist(!sim.value.err,'Devnet simulation rejected the swap');
+     const sim=await rpc.simulateTransaction(b64,{encoding:'base64',sigVerify:true}).send();insist(!sim.value.err,net.short+' simulation rejected the swap');
      insist(await rpc.sendTransaction(b64,{encoding:'base64'}).send()===sig,'Unexpected transaction signature');
    }
    for(let i=0;i<48;i++){
      const [status]=await statuses([sig],i%8===0);
-     insist(!status?.err,'Devnet rejected the transaction');if(status?.confirmationStatus==='finalized'){
+     insist(!status?.err,net.short+' rejected the transaction');if(status?.confirmationStatus==='finalized'){
        receipt=sig;ctx.progress('Finalized · '+sig+' · Syncing private balance…');
        for(let attempt=0;;attempt++){try{return 'Finalized · '+sig+' · Private balance: '+await balance(status.slot);}
          catch(error){if(attempt>=4)return 'Finalized · '+sig+' · The swap is final. Your private balance is still syncing and will appear here shortly.';await new Promise(r=>setTimeout(r,1500));}}}
@@ -384,10 +387,10 @@ export async function connectRoom(ctx){
  async function next(){
    const state=await restore();
    const {landed,current,dead}=await review(state);
-   if(landed?.status.err)return {stage:'rejected',signature:landed.id,text:'Devnet rejected this room’s swap. Nothing was exchanged. Open a new room to trade.'};
+   if(landed?.status.err)return {stage:'rejected',signature:landed.id,text:net.short+' rejected this room’s swap. Nothing was exchanged. Open a new room to trade.'};
    if(landed){
      const final=landed.status.confirmationStatus==='finalized';
-     return {step:'settle',done:final,stage:final?'finalized':'submitted',signature:landed.id,text:'This room’s swap is '+(final?'finalized':'submitted')+' on Devnet. Confirm to verify it and show your private balance.'};
+     return {step:'settle',done:final,stage:final?'finalized':'submitted',signature:landed.id,text:'This room’s swap is '+(final?'finalized':'submitted')+' on '+net.short+'. Confirm to verify it and show your private balance.'};
    }
    if(dead)return isSeller?{stage:'buyer',text:expiredSeller}:{stage:'buyer',step:'authorize',text:expiredBuyer+' In it '+exchange};
    if(current?.seller)return {stage:'signed',step:'settle',text:'Both wallets signed. Confirm to submit the swap. The signatures stay valid for about a minute.'};

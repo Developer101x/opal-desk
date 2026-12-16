@@ -13,6 +13,7 @@ const NETWORKS = Object.freeze({
   devnet: Object.freeze({
     name: 'devnet',
     label: 'Solana Devnet',
+    short: 'Devnet',
     genesis: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG',
     // Wallet Standard chain id passed to solana:signTransaction.
     chain: 'solana:devnet',
@@ -34,12 +35,13 @@ const NETWORKS = Object.freeze({
   mainnet: Object.freeze({
     name: 'mainnet',
     label: 'Solana mainnet',
+    short: 'mainnet',
     genesis: '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
     chain: 'solana:mainnet',
-    // Open item: the public mainnet endpoint rate limits browsers and is not meant for
-    // production traffic. Route reads and submission through a dedicated RPC (a keyed Helius
-    // endpoint behind the room service) before release. null makes a misconfigured build fail.
-    rpcUrl: null,
+    // The public mainnet endpoint rate limits browsers and is not meant for production traffic.
+    // The room service proxies a keyed Helius endpoint with a method allowlist (api/rpc.py).
+    // A relative URL is resolved against the page origin.
+    rpcUrl: '/api/rpc',
     teePolicy: 'mainnet',
     explorerCluster: '',
     relayDomain: 'opal-mainnet-v1',

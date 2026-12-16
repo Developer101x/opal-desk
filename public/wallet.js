@@ -7,7 +7,9 @@ async function walletProof(action, payload) {
   const wallet = hex(provider.publicKey.toBytes());
   const timestamp = String(Math.floor(Date.now()/1000));
   const commitment = await digest(payload);
-  const message = ['Opal Desk | Devnet quote only | No transfer',location.host,id,action,wallet,timestamp,commitment].join('\n');
+  // Domain-separated per network, matching api/_network.py. /api/network sets OPAL_NETWORK.
+  const domain = window.OPAL_NETWORK === 'mainnet' ? 'Opal Desk | Mainnet quote | No transfer' : 'Opal Desk | Devnet quote only | No transfer';
+  const message = [domain,location.host,id,action,wallet,timestamp,commitment].join('\n');
   const signed = await provider.signMessage(ascii.encode(message),'utf8');
   return {wallet,timestamp,signature:hex(signed.signature || signed)};
 }
