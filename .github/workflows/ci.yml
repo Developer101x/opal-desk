@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  settlement:
+    name: Settlement tests and bundle
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: settlement
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: settlement/package-lock.json
+      - run: npm ci
+      - name: Amount, signature, network and payment checks
+        run: npm test
+      - name: The committed browser bundle matches its source
+        run: |
+          npm run build
+          git diff --exit-code -- ../public/devnet-room.mjs || {
+            echo "::error::public/devnet-room.mjs is out of date. Run 'npm run build' in settlement/ and commit the result."
+            exit 1
+          }
+
+  service:
+    name: Room service tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: opal
+          POSTGRES_DB: opal_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:opal@127.0.0.1:5432/opal_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt pytest
+      - name: Network lock, kill switch and network tables
+        run: |
+          python3 -I api/_network_test.py
+          python3 -m pytest -q api
+      - name: Room states and permissions against PostgreSQL
+        run: |
+          python3 settlement/local-rooms-api.py &
+          for i in $(seq 1 20); do
+            curl -s -o /dev/null http://127.0.0.1:8787/ && break
+            sleep 0.5
+          done
+          python3 settlement/rooms_api_test.py
+
+  repository:
+    name: Mainnet lock, links and config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Mainnet stays locked
+        run: node scripts/check-mainnet-lock.mjs
+      - name: Markdown links resolve
+        run: python3 -I scripts/check-links.py
+      - name: JSON files parse
+        run: |
+          for f in vercel.json versions.json public/site.webmanifest settlement/package.json; do
+            python3 -I -c "import json,sys; json.load(open(sys.argv[1])); print('ok', sys.argv[1])" "$f"
+          done
+      - name: Page scripts parse
+        run: |
+          for f in public/*.js public/preview/*.js; do node --check "$f"; done
+      - name: No secrets in the tree
+        run: |
+          if git grep -nIE "api-key=[0-9a-f]{8}-|postgres(ql)?://[^:@/ ]+:[^@/ <]+@[^1l]" -- . ':!.github' ':!settlement/package-lock.json'; then
+            echo "::error::Something that looks like a key or a database password is committed."
+            exit 1
+          fi

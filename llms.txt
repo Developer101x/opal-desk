@@ -1,0 +1,18 @@
+# Opal Desk
+
+> Private quote rooms for coins launched on tech.fun. Two wallets agree on a fixed token amount for one total in SOL and sign the same transaction, so both payments settle together or not at all. Solana Devnet preview with test tokens. Mainnet is locked. Not affiliated with tech.fun.
+
+- [AGENTS.md](AGENTS.md): entry points, commands and rules for changing the code. Read first.
+- [README](README.md): what it is, how a swap works, what is private, how to run it
+- [Architecture](docs/architecture.md): page, settlement bundle, room service, relay
+- [Privacy model](docs/privacy.md): who can see what, and why
+- [Development](docs/development.md): local setup, tests, the room service
+- [Security](SECURITY.md): how to report a vulnerability, scope
+- [versions.json](versions.json): current component versions and network
+- [Changelog](CHANGELOG.md)
+
+## Mainnet preparation
+
+- [Readiness checklist](docs/mainnet/READINESS.md)
+- [Security review scope](docs/mainnet/AUDIT-SCOPE.md)
+- [Incident runbook](docs/mainnet/RUNBOOK.md)

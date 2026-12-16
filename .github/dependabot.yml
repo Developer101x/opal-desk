@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /settlement
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    # @heliuslabs/spr is pinned on purpose. Upgrade it by hand with a full two-wallet Devnet swap
+    # (docs/mainnet/READINESS.md, Dependencies).
+    ignore:
+      - dependency-name: "@heliuslabs/spr"
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

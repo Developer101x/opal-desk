@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://opal-desk-preview.vercel.app/security.html
+    about: Do not open a public issue for anything that could put funds or quotes at risk. See SECURITY.md.
+  - name: Ask a question
+    url: https://x.com/OpalDeskApp
+    about: Questions about using the Devnet preview.

@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.webm binary
+# Built from settlement/browser-room.mjs. Keep it out of diffs and language statistics.
+public/devnet-room.mjs linguist-generated=true -diff
+settlement/package-lock.json linguist-generated=true

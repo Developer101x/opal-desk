@@ -1,0 +1,45 @@
+# Privacy model
+
+Opal Desk makes the **price** of a trade private between the two traders. It does not hide that a trade happened or who took part. This page says exactly who can see what, so nobody has to guess.
+
+## At a glance
+
+| Item | Who can see it |
+| --- | --- |
+| Quote in an invite-only room | Anyone holding a room link. The key is in the link fragment |
+| Quote in a public offer | The two traders and the service, which keeps the room key |
+| Coin, side and quantity of a public offer | Everyone |
+| Deposits and withdrawals | Everyone, on chain |
+| Swap transaction | The signing wallets and the program call are public on chain. Amounts are not shown |
+| Wallet addresses and timing of room actions | The service |
+
+## Invite-only rooms
+
+The browser creates a room key and puts it in the part of the invitation link after `#`. Browsers do not send that part to any server. Terms and quotes are encrypted with it in the browser, with AES-GCM, before they reach the room service. The service stores ciphertext and cannot read the total.
+
+What follows from that:
+
+- **The link is the secret.** Anyone who gets the full link can read the quote. Send it over a channel you trust, and do not paste it into an issue or a screenshot.
+- The service still sees which wallets acted in the room and when.
+- The room page sends no referrer, and the site loads no third-party scripts or analytics that could capture the link.
+
+## Public offers
+
+A public offer has to be discoverable, so the coin, the side and the quantity are public. A stranger has no link, so the service keeps the room key and hands it to the wallet that claims the offer. That means the service can read the quote in a public offer. Use an invite-only room when that matters.
+
+## On chain
+
+- **Deposits and withdrawals are ordinary public transfers** between a wallet and the privacy program. Their amounts are visible.
+- **The swap is one transaction** signed by both wallets. An explorer shows the two signers and the call to the privacy program. It does not show the amounts.
+- Someone who watches both a deposit and a later withdrawal of similar size can guess at a link between them. Deposit and withdraw in amounts and at times that do not line up exactly if that matters to you.
+
+## What Opal cannot do
+
+- It cannot move funds. Funds move only when a wallet signs, and no server key can sign for a user.
+- It cannot change agreed terms without the browsers noticing: each side checks the other's proven payment against the accepted quote before the wallet prompt.
+
+## What is still open
+
+- The service does not yet check that a seller holds what a public offer lists. The page does.
+- A cap on trade size can only be enforced in the page and the settlement bundle today, because the service never sees the total in an invite-only room. Enforcing it in the service would mean sending the total in clear, which would change this page. That decision is listed in the [readiness checklist](mainnet/READINESS.md).
+- The privacy claims here are in scope for the independent review ([question 7](mainnet/AUDIT-SCOPE.md)). Until that review is done, treat them as the design, not as a verified result.
