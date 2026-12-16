@@ -211,11 +211,40 @@ def verified_wallet(data, host, payload):
     return wallet
 
 
+# Kill switch. While paused, the service opens no rooms, takes no offers, quotes or acceptances and
+# stores no new swap parts. Reading a room, declining, chain lookups and the relay keep working, so a
+# wallet can still see its room and withdraw after a finalized swap. Flipped without a redeploy by a
+# row in opal_service_flags (docs/mainnet/RUNBOOK.md) or by OPAL_PAUSE=1 in the deployment.
+PAUSED_MESSAGE = ("Opal Desk is paused by its operator. New rooms, offers, quotes and swap signatures are on hold. "
+                  "Nothing moved. Your private balance stays with your wallet.")
+FLAG_TTL = 10  # seconds a function instance keeps the flag before reading it again
+_flags = {"at": None, "paused": False}
+
+
+def paused(db):
+    """True while the operator has paused new trading. Read per request, cached for FLAG_TTL seconds."""
+    if os.environ.get("OPAL_PAUSE", "").strip().lower() in ("1", "true", "yes"):
+        return True
+    now = time.monotonic()
+    if _flags["at"] is not None and now - _flags["at"] < FLAG_TTL:
+        return _flags["paused"]
+    row = db.execute("SELECT enabled FROM opal_service_flags WHERE name='pause'").fetchone()
+    _flags.update(at=now, paused=bool(row and row["enabled"]))
+    return _flags["paused"]
+
+
+def refuse_if_paused(db):
+    if paused(db):
+        raise Problem(503, PAUSED_MESSAGE)
+
+
 def run(db, data, auth, host):
     action = data.get("action")
     if action == "reference_price":
         return reference_price(data.get("coin", "tech"))
     if action == "offers":
+        if paused(db):
+            return {"offers": [], "paused": True}
         rows = db.execute("""SELECT o.room,o.side,o.qty,o.coin FROM opal_offers o
             JOIN opal_rooms r ON r.id=o.room WHERE r.expires>now() AND o.claimed=false
             ORDER BY r.expires DESC LIMIT 100""").fetchall()
@@ -230,6 +259,8 @@ def run(db, data, auth, host):
         swaps.sort(key=lambda swap: -swap["at"])
         return {"swaps":swaps[:100]}
     room = field(data, "id", r"[a-f0-9]{32}")
+    if action in ("claim", "create"):
+        refuse_if_paused(db)
     if action == "claim":
         if not re.fullmatch(r"Bearer [a-f0-9]{64}",auth):
             raise Problem(403,"Missing claimant credential.")
@@ -300,6 +331,7 @@ def run(db, data, auth, host):
             raise Problem(409, "This offer was already accepted. Reload the room.")
         if row["fresh"] and not declined:
             raise Problem(409, "Your current offer is still open. Wait for the decision or until it expires.")
+        refuse_if_paused(db)
         quote = field(data, "quote", r"[A-Za-z0-9_-]{40,1600}")
         if quote == row["quote"]:
             raise Problem(409, "This offer was already sent.")
@@ -330,6 +362,7 @@ def run(db, data, auth, host):
         if signers and verified_wallet(data,host,row["quote"]) != signers["creator"]:
             raise Problem(403, "Use the wallet that created this room.")
         if action == "accept":
+            refuse_if_paused(db)  # A decline still goes through: it stops a deal.
             db.execute("UPDATE opal_rooms SET accepted=true WHERE id=%s", (room,))
             return {"accepted": True, "revision": row["revision"]}
         db.execute("UPDATE opal_rooms SET declined=revision WHERE id=%s", (room,))
@@ -347,6 +380,7 @@ def run(db, data, auth, host):
             # order. The payments ("leg") stay fixed for the room, so only one round can settle.
             phase = field(data, "phase", r"leg|receipt|signature(?:/(?:[1-9]|1[0-9]))?")
             payload = field(data, "payload", r"[A-Za-z0-9_-]{40,64000}")
+            refuse_if_paused(db)
             if "/" in phase:
                 earlier = int(phase[10:]) - 1
                 if not db.execute("SELECT 1 FROM opal_swap_parts WHERE room=%s AND phase=%s",
@@ -389,7 +423,7 @@ def run(db, data, auth, host):
             "terms":row["terms"], "quote":row["quote"], "accepted":row["accepted"],
             "fresh":bool(row["fresh"]) and not declined, "declined":declined, "revision":row["revision"],
             "seated":bool(signers and signers["trader"]), "now":row["now"].isoformat(),
-            "role":"owner" if owner else "guest",
+            "role":"owner" if owner else "guest", "paused":paused(db),
             "deadline":row["deadline"].isoformat() if row["deadline"] else None,
             "expires":row["expires"].isoformat()}
 
@@ -450,6 +484,10 @@ class handler(BaseHTTPRequestHandler):
                     db.execute("SELECT pg_advisory_xact_lock(724023)")
                     db.execute("""CREATE TABLE IF NOT EXISTS opal_settled(signature text PRIMARY KEY,
                         room text UNIQUE NOT NULL, settled bigint NOT NULL)""")
+                if not db.execute("SELECT to_regclass('opal_service_flags') AS name").fetchone()["name"]:
+                    db.execute("SELECT pg_advisory_xact_lock(724024)")
+                    db.execute("""CREATE TABLE IF NOT EXISTS opal_service_flags(name text PRIMARY KEY,
+                        enabled boolean NOT NULL DEFAULT false, note text, updated timestamptz NOT NULL DEFAULT now())""")
                 migrate(db)
                 result = run(db, data, self.headers.get("Authorization", ""), self.headers.get("Host",""))
             status = 200
