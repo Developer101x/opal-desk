@@ -292,10 +292,11 @@ def test_early_access_list_is_checked_after_the_signature():
         # Naming a listed wallet without its signature fails as a bad signature, not as a list answer.
         claimed = dict(signed(outsider, "p", net=MAINNET), wallet=member.hex)
         problem(403, lambda: rooms.verified_wallet(claimed, HOST, "p"), "could not be verified")
-    # The real mainnet list: two wallets, and a fresh wallet is not one of them.
-    assert len(MAINNET["early_access_wallets"]) == 2
+    # The table holds no addresses: the list comes from the deployment. Until it is read, nobody is in.
+    assert MAINNET["early_access_wallets"] is None
     with on(MAINNET):
         problem(403, lambda: rooms.verified_wallet(signed(outsider, "p", net=MAINNET), HOST, "p"), "early access")
+        problem(403, lambda: rooms.verified_wallet(signed(member, "p", net=MAINNET), HOST, "p"), "early access")
     # Every wallet-signed action goes through the list: a create by an outsider opens nothing.
     not_opened(403, create(outsider, net=MAINNET), "early access", MAINNET)
     assert DEVNET["early_access_wallets"] == frozenset(), "Devnet is open to every wallet"
@@ -329,7 +330,7 @@ def test_base58_hex():
     wallet = Wallet()
     assert rooms.base58_hex("111" + wallet.address) == wallet.hex
     assert rooms.base58_hex("") == "00" * 32 and rooms.base58_hex("2") == "00" * 31 + "01"
-    for address in MAINNET["early_access_wallets"] | DEVNET["integration_wallets"]:
+    for address in DEVNET["integration_wallets"]:
         assert b58encode(bytes.fromhex(rooms.base58_hex(address))) == address, "listed addresses are canonical"
 
 

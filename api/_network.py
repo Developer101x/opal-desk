@@ -50,12 +50,12 @@ NETWORKS = {
         "quote_domain": "Opal Desk | Mainnet quote | No transfer",
         # No room-less relay access on mainnet.
         "integration_wallets": frozenset(),
-        # Early access: while this set is not empty, only these wallets may sign room actions
-        # (create, quote, accept, claim) on mainnet. Empty it in a reviewed commit to open to everyone.
-        "early_access_wallets": frozenset({
-            "11111111111111111111111111111111",  # Team test wallet, added 16 Dec 2026.
-            "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",  # Second team test wallet, added 16 Dec 2026.
-        }),
+        # Early access: on mainnet only the wallets named in the deployment's
+        # OPAL_EARLY_ACCESS_WALLETS (comma-separated addresses) may sign room actions (create, quote,
+        # accept, claim). The addresses stay out of the repository. None means "nobody" until
+        # active_network() has read the setting. Setting it to "open" admits every wallet, which is
+        # a release decision like the two locks above.
+        "early_access_wallets": None,
         # Largest SOL total per swap while mainnet is in early access (0.01 SOL), as maxLamports in
         # settlement/network.mjs and the mainnet NET in public/room.js. Raise all three together in a
         # reviewed commit. Quotes are end-to-end encrypted, so the browsers enforce it: the page
@@ -79,7 +79,20 @@ def active_network():
     if name == "mainnet" and not (MAINNET_RELEASE_APPROVED
                                   and os.environ.get("OPAL_MAINNET_RELEASE") == "approved-real-funds"):
         raise NetworkLocked("Mainnet is not enabled for this deployment")
+    if config["early_access_wallets"] is None:
+        return dict(config, early_access_wallets=early_access_from_env())
     return config
+
+
+def early_access_from_env():
+    """The deployment's early-access list. An unset or empty setting locks the network."""
+    raw = os.environ.get("OPAL_EARLY_ACCESS_WALLETS", "").strip()
+    if raw == "open":
+        return frozenset()
+    wallets = frozenset(part.strip() for part in raw.split(",") if part.strip())
+    if not wallets:
+        raise NetworkLocked("No early-access wallets are configured for this deployment")
+    return wallets
 
 
 def helius_key(config):

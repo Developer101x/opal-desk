@@ -39,12 +39,21 @@ for body in (b'{"jsonrpc":"2.0","id":1,"method":"getProgramAccounts","params":[]
     assert rpc.checked(body) is None, body
 print("rpc allowlist ok")
 
-assert "11111111111111111111111111111111" in n.NETWORKS["mainnet"]["early_access_wallets"]
-assert "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" in n.NETWORKS["mainnet"]["early_access_wallets"]
-assert len(n.NETWORKS["mainnet"]["early_access_wallets"]) == 2
+# The early-access list comes from the deployment, not from the repository.
+assert n.NETWORKS["mainnet"]["early_access_wallets"] is None
 assert not n.NETWORKS["devnet"]["early_access_wallets"]
+SAMPLE = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"  # an arbitrary valid address, nobody's wallet
+for value, expected in (("", None), ("  ", None), (" , ", None), (SAMPLE, {SAMPLE}),
+                        (SAMPLE + " , " + SAMPLE, {SAMPLE}), ("open", set())):
+    os.environ["OPAL_EARLY_ACCESS_WALLETS"] = value
+    try:
+        got = n.early_access_from_env()
+        assert expected is not None and got == frozenset(expected), value
+    except n.NetworkLocked:
+        assert expected is None, value
+os.environ.pop("OPAL_EARLY_ACCESS_WALLETS")
 import rooms
-assert len(rooms.base58_hex("11111111111111111111111111111111")) == 64
+assert len(rooms.base58_hex(SAMPLE)) == 64
 print("early access ok")
 
 # Early access is enforced after the signature check, with mainnet's config patched in.
@@ -57,6 +66,7 @@ stamp = str(int(time.time()))
 data = {"id": "a" * 32, "action": "quote", "wallet": wallet, "timestamp": stamp}
 real = rooms.active_network
 try:
+    # The bare table entry (list not read yet) admits nobody.
     rooms.active_network = lambda: n.NETWORKS["mainnet"]
     message = "\n".join([n.NETWORKS["mainnet"]["quote_domain"], "h", data["id"], "quote", wallet, stamp, hashlib.sha256(b"p").hexdigest()])
     data["signature"] = key.sign(message.encode()).hex()
