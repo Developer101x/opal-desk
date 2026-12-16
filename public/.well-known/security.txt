@@ -1,0 +1,7 @@
+# Opal Desk is a Solana Devnet preview. Test tokens only; no bug bounty yet.
+# Please report privately. Do not post exploits publicly.
+Contact: https://x.com/OpalDeskApp
+Expires: 2027-12-16T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://opal-desk-preview.vercel.app/.well-known/security.txt
+Policy: https://opal-desk-preview.vercel.app/security.html
