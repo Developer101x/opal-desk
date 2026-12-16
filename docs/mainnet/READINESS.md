@@ -50,7 +50,7 @@ Still open:
 - [ ] Signing window. The seller has about a minute after the buyer signs. Decide whether that is acceptable with real funds, or show a clear countdown.
 - [ ] Wallets. Run full tests with Phantom and Solflare, on desktop and mobile, against mainnet-style transactions, including wallets that add their own instructions (compute budget, Lighthouse guards).
 - [ ] Withdrawals. So far they have run only with the automated test adapter. Run them with real wallet extensions.
-- [x] Early-access allowlist: while `early_access_wallets` in `api/_network.py` is not empty, only those wallets can sign room actions on mainnet. It holds the team test wallet `11111111111111111111111111111111`.
+- [x] Early-access allowlist: while `early_access_wallets` in `api/_network.py` is not empty, only those wallets can sign room actions on mainnet. It holds the two team test wallets `11111111111111111111111111111111` and `4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi`.
 - [ ] Trade-size cap for the first phase, enforced in the service and in the page.
 - [ ] A kill switch that stops new rooms and new swap signatures without a redeploy. Existing private balances must still be withdrawable.
 

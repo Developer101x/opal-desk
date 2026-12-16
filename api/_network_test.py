@@ -40,6 +40,8 @@ for body in (b'{"jsonrpc":"2.0","id":1,"method":"getProgramAccounts","params":[]
 print("rpc allowlist ok")
 
 assert "11111111111111111111111111111111" in n.NETWORKS["mainnet"]["early_access_wallets"]
+assert "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" in n.NETWORKS["mainnet"]["early_access_wallets"]
+assert len(n.NETWORKS["mainnet"]["early_access_wallets"]) == 2
 assert not n.NETWORKS["devnet"]["early_access_wallets"]
 import rooms
 assert len(rooms.base58_hex("11111111111111111111111111111111")) == 64

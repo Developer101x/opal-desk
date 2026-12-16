@@ -52,6 +52,7 @@ NETWORKS = {
         # (create, quote, accept, claim) on mainnet. Empty it in a reviewed commit to open to everyone.
         "early_access_wallets": frozenset({
             "11111111111111111111111111111111",  # Team test wallet, added 16 Dec 2026.
+            "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",  # Second team test wallet, added 16 Dec 2026.
         }),
     },
 }
