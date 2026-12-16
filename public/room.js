@@ -15,8 +15,8 @@ const COINS = [
 // The network this deployment serves. /api/network sets it before this script runs; Devnet if absent.
 // On mainnet a coin trades as its real mint and symbol, and the legacy test coin is not offered.
 const NET = window.OPAL_NETWORK==='mainnet'
-  ? {name:'mainnet',short:'mainnet',label:'Solana mainnet',rpc:'/api/rpc',cluster:'',sol:'SOL',test:false}
-  : {name:'devnet',short:'Devnet',label:'Solana Devnet',rpc:'https://api.devnet.solana.com',cluster:'?cluster=devnet',sol:'Test-SOL',test:true};
+  ? {name:'mainnet',short:'mainnet',label:'Solana mainnet',rpc:'/api/rpc',cluster:'',sol:'SOL',test:false,maxLamports:10000000n}
+  : {name:'devnet',short:'Devnet',label:'Solana Devnet',rpc:'https://api.devnet.solana.com',cluster:'?cluster=devnet',sol:'Test-SOL',test:true,maxLamports:null};
 const mintOf = c => !c ? null : NET.test ? c.devnet : (c.legacy ? null : c.mainnet);
 const nameOf = c => NET.test ? c.test : c.symbol;
 // Token decimals per network. Devnet test tokens use 6. The real TECH, BOPZOP and MER mints use 9
@@ -51,6 +51,11 @@ const keyFor = raw => crypto.subtle.importKey('raw',unpack(raw),'AES-GCM',false,
 const tech = units => A.grouped(A.format(units,'TECH')) + ' ' + nameOf(coin);
 const sol = lamports => A.format(lamports,'SOL') + ' SOL';
 const cap = word => word[0].toUpperCase() + word.slice(1);
+// Early-access cap on the SOL total of one swap (maxLamports in settlement/network.mjs, max_lamports
+// in api/_network.py). Checked before an offer, a quote or an acceptance is signed.
+function withinCap(lamports){
+  if(NET.maxLamports&&BigInt(lamports)>NET.maxLamports)throw Error('During early access a swap can move at most '+sol(NET.maxLamports)+' in total. Nothing was signed.');
+}
 function unitLine(lamports, units) {
   const price = A.unitPrice(lamports, units);
   if (price.text === '0') return 'Less than 0.000000001 SOL per '+coin.symbol+'. The total is exact.';
@@ -291,6 +296,7 @@ byId('createButton').onclick=()=>perform(async()=>{
   if(!mintOf(coin))throw Error(coin.name+(NET.test?' has no Devnet test token yet, so it cannot be offered in this preview.':' is not available on mainnet yet.'));
   if(held.tech===null)throw Error('Your '+nameOf(coin)+' balance is not read yet. Use "Read balances again".');
   if(!chosen){const typedQty=A.parse(byId('qty').value,'TECH');if(typedQty.error)byId('qtyError').textContent=typedQty.error;const typedAsk=A.parse(byId('askTotal').value,'SOL');if(typedAsk.error)byId('askError').textContent=typedAsk.error;throw Error('Check the quantity and your asking total. A wallet offers at most the TECH it holds.');}
+  withinCap(chosen.ask.units);
   const qty=chosen.qty.text,side=chosen.side;
   id=hex(random(16));token=hex(random(32));inviteToken=hex(random(32));rawKey=pack(random(32));key=await keyFor(rawKey);
   const owner=await digest(token),guest=await digest(inviteToken);
@@ -411,6 +417,7 @@ byId('edit').onclick=()=>{draft=null;paint();byId('bid').focus();};
 byId('send').onclick=()=>perform(async()=>{
   needWallet();
   if(!draft)throw Error('Enter your total first.');
+  withinCap(draft);
   const sealed=await encrypt('quote',A.writeQuote(draft));
   try{await api('quote',{quote:sealed,...await walletProof('quote',sealed)});}
   finally{await refresh().catch(()=>{});}
@@ -418,6 +425,7 @@ byId('send').onclick=()=>perform(async()=>{
 });
 const decide=action=>()=>perform(async()=>{
   needWallet();
+  if(action==='accept'&&offer)withinCap(offer.lamports);
   const seen={quote:latest.quote,revision:latest.revision};
   try{await api(action,{...seen,...await walletProof(action,seen.quote)});}
   finally{await refresh().catch(()=>{});}
