@@ -74,7 +74,7 @@ def reference_price(coin):
         with urlopen(request, timeout=6) as response:
             pairs = json.load(response).get("pairs") or []
         pairs = [p for p in pairs if p.get("chainId") == "solana" and p["baseToken"]["address"] == REFERENCE_MINT
-            and p["quoteToken"]["symbol"] == "SOL" and re.fullmatch(r"\d{1,9}(\.\d{1,18})?", str(p.get("priceNative", "")))]
+            and p["quoteToken"]["symbol"] == "SOL" and re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,18})?", str(p.get("priceNative", "")))]
         best = max(pairs, key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0))
         value = {"price": str(best["priceNative"]), "dex": re.sub(r"[^a-z0-9 -]", "", str(best["dexId"]).lower())[:24],
             "liquidityUsd": int(float((best.get("liquidity") or {}).get("usd") or 0)), "at": int(time.time()),

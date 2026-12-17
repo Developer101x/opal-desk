@@ -415,10 +415,10 @@ def test_reference_price_ignores_prices_that_are_not_plain_decimals():
         assert price([pair(priceNative=text)])[0]["price"] == text
     # A JSON number that Python prints as a plain decimal passes and is returned as text.
     assert price([pair(priceNative=0.25)])[0]["price"] == "0.25"
-    # FINDING (low): api/rooms.py:77 uses \d on text, which in Python also matches digits of other
-    # scripts. A price written in such digits passes the filter and is returned to the page as it
-    # is. It needs a wrong answer from the price source, and the price is a display reference only.
-    assert price([pair(priceNative="٣٥")])[0]["price"] == "٣٥"
+    # Was a finding: the price pattern used \d, which also matches digits of other scripts.
+    # Only ASCII digits pass now, so such a pair is skipped like any other malformed price.
+    no_price(pairs=[pair(priceNative="٣٥")])
+    assert price([pair(priceNative="٣٥"), pair(priceNative="0.5")])[0]["price"] == "0.5"
 
 
 def test_reference_price_fails_closed_on_malformed_answers():

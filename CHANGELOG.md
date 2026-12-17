@@ -4,6 +4,10 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ## Unreleased
 
+### Fixed
+
+- The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
