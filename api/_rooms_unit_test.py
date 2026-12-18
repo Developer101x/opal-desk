@@ -447,30 +447,22 @@ def test_reference_price_fails_closed_on_malformed_answers():
     assert result["liquidityUsd"] == 0
 
 
-def test_some_malformed_answers_leave_as_other_exceptions():
-    # FINDING (low): api/rooms.py:73-83 turns OSError, ValueError, KeyError and TypeError into the
-    # 503 "Reference price unavailable." Three shapes escape as other exception types: a top-level
-    # JSON value, a pair or a liquidity entry that is not an object (AttributeError), and an infinite
-    # liquidity (OverflowError). api/rooms.py:65 also raises TypeError for a `coin` that is a list. The
-    # handler's last `except Exception` still answers 503, so nothing leaks. It is a wrong message
-    # and a log line that a client (the coin case) or the price source can cause at will.
-    for options, kind in (({"raw": b"[]"}, AttributeError), ({"raw": b"null"}, AttributeError), ({"raw": b"5"}, AttributeError), ({"raw": b'[{"pairs":[]}]'}, AttributeError),
-                          ({"pairs": [1]}, AttributeError), ({"pairs": "text"}, AttributeError),
-                          ({"pairs": [pair(liquidity=5)]}, AttributeError), ({"pairs": [pair(liquidity=[1])]}, AttributeError), ({"pairs": ["x", pair()]}, AttributeError),
-                          ({"raw": b'{"pairs":[' + json.dumps(pair()).encode().replace(b"1000", b"Infinity") + b"]}"}, OverflowError),
-                          ({"pairs": [pair(liquidity={"usd": "inf"})]}, OverflowError),
-                          ({"coin": ["tech"]}, TypeError), ({"coin": {}}, TypeError)):
-        try:
-            price(**options)
-        except rooms.Problem as exc:
-            raise AssertionError("reference_price now refuses this cleanly (%s): update this test" % exc)
-        except kind:
-            pass
-    # Through the handler the client sees the generic 503 and no detail.
+def test_every_malformed_answer_is_a_clean_refusal():
+    # Was a finding: a top-level JSON value, a pair or liquidity entry that is not an object, an
+    # infinite liquidity and a `coin` that is not text escaped as other exception types. They now
+    # get the same answers as every other bad input.
+    for options in ({"raw": b"[]"}, {"raw": b"null"}, {"raw": b"5"}, {"raw": b'[{"pairs":[]}]'},
+                    {"pairs": [1]}, {"pairs": "text"}, {"pairs": [pair(liquidity=5)]},
+                    {"pairs": [pair(liquidity=[1])]}, {"pairs": ["x", pair()]},
+                    {"raw": b'{"pairs":[' + json.dumps(pair()).encode().replace(b"1000", b"Infinity") + b"]}"},
+                    {"pairs": [pair(liquidity={"usd": "inf"})]}):
+        no_price(**options)
+    for coin in (["tech"], {}, 5, None, True):
+        problem(400, lambda: rooms.reference_price(coin), "Unknown coin")
+    # Through the handler the client sees that clear answer too.
     body = json.dumps({"action": "reference_price", "coin": ["tech"]}).encode()
-    with contextlib.redirect_stdout(io.StringIO()):
-        reply, _ = post(body)
-    assert reply.status == 503 and json.loads(reply.body) == {"error": "Room service unavailable. Please retry."}
+    reply, _ = post(body)
+    assert reply.status == 400 and json.loads(reply.body) == {"error": "Unknown coin."}
 
 
 def test_reference_price_text_fields_are_cleaned():

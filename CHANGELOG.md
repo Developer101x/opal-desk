@@ -7,6 +7,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 ### Fixed
 
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
+- A malformed answer from the price source, or a malformed coin name, now gets a clear error instead of a generic one.
 
 ## [0.4.0] - 2026-12-16
 

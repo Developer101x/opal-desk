@@ -62,7 +62,7 @@ _reference = {}
 
 
 def reference_price(coin):
-    REFERENCE_MINT = REFERENCE_MINTS.get(coin)
+    REFERENCE_MINT = REFERENCE_MINTS.get(coin) if isinstance(coin, str) else None
     if not REFERENCE_MINT:
         raise Problem(400, "Unknown coin.")
     cached = _reference.get(coin)
@@ -79,7 +79,7 @@ def reference_price(coin):
         value = {"price": str(best["priceNative"]), "dex": re.sub(r"[^a-z0-9 -]", "", str(best["dexId"]).lower())[:24],
             "liquidityUsd": int(float((best.get("liquidity") or {}).get("usd") or 0)), "at": int(time.time()),
             "mint": REFERENCE_MINT, "source": "DexScreener"}
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise Problem(503, "Reference price unavailable.")
     _reference[coin] = value
     return value
