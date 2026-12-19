@@ -166,6 +166,32 @@ def test_create_checks_each_field_before_anything_is_stored():
     not_opened(400, create(wallet, owner="c" * 64, guest="c" * 64), "independent credentials")
 
 
+def test_a_coin_without_a_mint_on_the_network_cannot_be_offered():
+    # DigitalDon has a Devnet test token but no confirmed real mint, so the page offers it on
+    # Devnet only. The service holds the same line for a request that does not come from the page.
+    wallet = Wallet()
+    open_mainnet = dict(MAINNET, early_access_wallets=frozenset())
+    for coin in ("tech", "bopzop", "mermail"):
+        opened(signed_on(open_mainnet, wallet, coin=coin), net=open_mainnet)
+    not_opened(400, signed_on(open_mainnet, wallet, coin="digitaldon"), "cannot be offered on mainnet", net=open_mainnet)
+    # A request without a coin is TECH, on both networks.
+    opened(signed_on(open_mainnet, wallet, coin=None), net=open_mainnet)
+    # The refusal comes before the wallet check: it says nothing about who is on the early-access list.
+    closed = dict(MAINNET, early_access_wallets=frozenset({Wallet().address}))
+    not_opened(400, signed_on(closed, wallet, coin="digitaldon"), "cannot be offered on mainnet", net=closed)
+
+
+def signed_on(net, wallet, **changes):
+    """create() signed for another network's quote prefix."""
+    data = create(wallet, **changes)
+    listing = "|public|%s|%s|%s" % (data["side"], data["qty"], data["roomKey"])
+    if data.get("coin") is not None:
+        listing += "|%s" % (data["coin"],)
+    payload = "%s%s%s%s" % (data["terms"], data["owner"], data["guest"], listing)
+    return signed(wallet, payload, "create", net=net, **{k: v for k, v in data.items()
+                  if k not in ("id", "action", "wallet", "timestamp", "signature")})
+
+
 def test_listing_quantity_is_exact_for_six_and_nine_decimals():
     wallet = Wallet()
     assert DEVNET["token_decimals"] == 6 and MAINNET["token_decimals"] == 9
@@ -265,22 +291,19 @@ def test_bad_signatures_and_malformed_fields():
                 problem(400, lambda: rooms.verified_wallet(dict(good, **{name: value}), HOST, "p"), "Invalid " + name)
 
 
-def test_a_key_of_small_order_passes_the_signature_check():
-    # FINDING (low): api/rooms.py:205 and api/devnet.py:52 hand the wallet bytes to the library
-    # as they come. The neutral point of the curve (01 00 .. 00) is accepted as a public key, and
-    # with it one fixed signature verifies for EVERY message. So "a wallet signed this" can be
-    # satisfied by a wallet nobody holds. On Devnet this gains nothing over generating a throwaway
-    # key pair, and on mainnet the early-access list still applies, but a reviewer will ask for
-    # these keys to be refused (and for the reason no room can be bound to such a "wallet").
+def test_a_key_of_small_order_is_refused():
+    # The neutral point of the curve (01 00 .. 00) is a public key for which one fixed signature
+    # verifies for EVERY message, so "a wallet signed this" would hold for a wallet nobody holds.
+    # api/_keys.py refuses every such key before the signature is looked at.
     neutral = "01" + "00" * 31
-    fixed = neutral + "00" * 32
-    with environ():
-        for payload, action in (("anything", "create"), ("something else", "quote")):
-            data = {"id": ROOM, "action": action, "wallet": neutral, "timestamp": str(int(time.time())), "signature": fixed}
-            assert rooms.verified_wallet(data, HOST, payload) == neutral
-    with on(MAINNET):  # The early-access list still stops it.
-        data = {"id": ROOM, "action": "create", "wallet": neutral, "timestamp": str(int(time.time())), "signature": fixed}
-        problem(403, lambda: rooms.verified_wallet(data, HOST, "anything"), "early access")
+    for wallet in (neutral, "00" * 32, "01" + "00" * 30 + "80", "ec" + "ff" * 30 + "7f",
+                   "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"):
+        for net in (DEVNET, dict(MAINNET, early_access_wallets=frozenset())):
+            with on(net):
+                for payload, action in (("anything", "create"), ("something else", "quote")):
+                    data = {"id": ROOM, "action": action, "wallet": wallet, "timestamp": str(int(time.time())),
+                            "signature": wallet + "00" * 32}
+                    problem(403, lambda: rooms.verified_wallet(data, HOST, payload), "could not be verified")
 
 
 def test_early_access_list_is_checked_after_the_signature():

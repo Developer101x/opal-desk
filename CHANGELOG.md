@@ -8,6 +8,14 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
 - A malformed answer from the price source, or a malformed coin name, now gets a clear error instead of a generic one.
+- Swaps settle again. The Devnet privacy program was updated on 16 December and rejected swaps built with the older privacy SDK. The SDK is now `@heliuslabs/spr` 0.10.0-alpha.
+- Keys that no wallet can hold (the small-order points of the curve) are refused for room actions, relay requests and relay sessions.
+- A public offer for a coin that has no confirmed mint on the deployment's network is refused by the service, not only by the page. On Devnet all four coins stay available.
+- An old-style unit-price quote whose total is larger than any transfer can carry is no longer read as a quote.
+
+### Changed
+
+- The relay counts each wallet's requests per minute and answers 429 above 600. For this it keeps a hash of the wallet address, the minute and the count, for five minutes.
 
 ## [0.4.0] - 2026-12-16
 

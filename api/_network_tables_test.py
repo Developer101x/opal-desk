@@ -55,6 +55,20 @@ def test_trade_size_cap_matches_on_every_side():
     assert page == {"mainnet": "%dn" % n.NETWORKS["mainnet"]["max_lamports"], "devnet": "null"}, page
 
 
+def test_coins_match_the_page():
+    # A public offer may name a coin only where the page has a mint for it on that network.
+    room = read("public/room.js")
+    coins = re.findall(r"\{id:'([a-z0-9-]+)',(legacy:true,)?[^}]*devnet:('[^']+'|null),mainnet:('[^']+'|null)\}", room)
+    assert len(coins) == 5, coins
+    listed = [(coin, devnet, mainnet.strip("'")) for coin, legacy, devnet, mainnet in coins if not legacy]
+    assert n.NETWORKS["devnet"]["coins"] == {coin for coin, devnet, _ in listed if devnet != "null"}
+    assert n.NETWORKS["mainnet"]["coins"] == {coin for coin, _, mainnet in listed if mainnet != "null"}
+    # The reference price reads the same real mints the page names.
+    sys.path.insert(0, HERE)
+    import rooms
+    assert rooms.REFERENCE_MINTS == {coin: mainnet for coin, _, mainnet in listed if mainnet != "null"}
+
+
 def test_release_flags_are_in_step():
     js = "true" if n.MAINNET_RELEASE_APPROVED else "false"
     assert "export const MAINNET_RELEASE_APPROVED = %s;" % js in read("settlement/network.mjs")

@@ -22,6 +22,8 @@ from _testkit import Upstream, b58encode, drive, environ, patched, refuses_redir
 KEY = "relay-test-key-not-a-secret"  # A marker, not a real key. No reply may ever contain it.
 DEVNET, MAINNET = n.NETWORKS["devnet"], n.NETWORKS["mainnet"]
 ROOM, CREDENTIAL = "ab" * 16, "cd" * 32
+# Captured at import: the helpers below clear the environment for each test.
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
 
 class Wallet:
@@ -35,10 +37,15 @@ class Wallet:
 
 
 class Seats:
-    """Stands in for psycopg.connect. `seated` is the answer to the room-seat query."""
+    """Stands in for psycopg.connect. `seated` is the answer to the room-seat query.
 
-    def __init__(self, seated=True, error=None):
-        self.seated, self.error, self.queries = seated, error, []
+    Also keeps the relay's request counts, as the opal_relay_use table would (`table` False
+    stands for a database that has no such table yet).
+    """
+
+    def __init__(self, seated=True, error=None, table=True):
+        self.seated, self.error, self.table, self.queries = seated, error, table, []
+        self.used, self.row = {}, None
 
     def __call__(self, url, **options):
         if self.error:
@@ -53,10 +60,27 @@ class Seats:
 
     def execute(self, sql, params=None):
         self.queries.append((sql, params))
+        if "to_regclass('opal_relay_use')" in sql:
+            self.row = ("opal_relay_use" if self.table else None,)
+        elif sql.startswith("INSERT INTO opal_relay_use"):
+            self.used[params] = self.used.get(params, 0) + 1
+            self.row = (self.used[params],)
+        elif "FROM opal_rooms" in sql:
+            self.row = (1,) if self.seated else None
+        else:
+            self.row = None
         return self
 
     def fetchone(self):
-        return (1,) if self.seated else None
+        return self.row
+
+    @property
+    def seat_queries(self):
+        return [query for query in self.queries if "FROM opal_rooms" in query[0]]
+
+    @property
+    def counted(self):
+        return sum(self.used.values())
 
 
 def message(route, verb, body, nonce="", stamp=None, room="", net=DEVNET):
@@ -136,7 +160,8 @@ def test_integration_wallet_request_is_forwarded_with_the_key_kept_server_side()
     assert reply.headers["cache-control"] == "no-store"
     assert reply.headers["content-type"] == "application/json" and reply.headers["spr-tee"] == "tee"
     assert "set-cookie" not in reply.headers and "location" not in reply.headers
-    assert not seats.queries, "a room-less request needs no database"
+    assert not seats.seat_queries, "a room-less request asks for no seat"
+    assert seats.counted == 1
     (sent,) = upstream.requests
     url = urlsplit(sent.full_url)
     assert (url.scheme, url.netloc, url.path) == ("https", "devnet.helius-rpc.com", "/v1/spr/getUserRecords")
@@ -186,7 +211,7 @@ def test_a_connection_failure_is_a_502():
 
 def test_missing_provider_key_is_a_503_and_nothing_is_forwarded():
     wallet = Wallet()
-    reply, upstream, _ = send(build(wallet), network=listed(wallet), env={})
+    reply, upstream, _ = send(build(wallet), network=listed(wallet), env={"DATABASE_URL": "postgresql://not-used"})
     assert reply.status == 503 and not upstream.requests
 
 
@@ -347,16 +372,97 @@ def test_requests_outside_the_time_window_are_refused():
         refused(build(wallet, stamp=stamp), network=listed(wallet))
 
 
-def test_a_request_can_be_repeated_inside_the_window():
-    # FINDING (low, by design so far): api/devnet.py:40 checks a 60 second window and keeps no
-    # record of seen requests, and only the attestation route has a nonce. A captured request,
-    # headers included, is accepted again until its time stamp is 60 seconds old. Capturing it
-    # needs the TLS session or the browser, and the read and prove routes move no funds, but each
-    # repeat spends the provider quota.
-    wallet = Wallet()
-    request = build(wallet)
+def test_a_repeated_request_is_counted_against_the_wallet():
+    # A signed request stays valid for 60 seconds and only the attestation route has a nonce, so a
+    # captured request can be sent again. Each time it is counted against its wallet's minute, and
+    # past the budget the relay answers 429 and forwards nothing.
+    wallet, other = Wallet(), Wallet()
+    net = lambda: dict(DEVNET, integration_wallets=frozenset({wallet.address, other.address}),  # noqa: E731
+                       relay_requests_per_minute=3)
+    request, seats, upstream = build(wallet), Seats(), Upstream(body=b"{}")
     for _ in range(3):
-        assert send(request, network=listed(wallet))[0].status == 200
+        assert send(request, network=net, seats=seats, upstream=upstream)[0].status == 200
+    for again in (request, build(wallet, route="getMerkleProofs"), build(wallet, room=ROOM, session=True)):
+        reply = send(again, network=net, seats=seats, upstream=upstream)[0]
+        assert reply.status == 429 and reply.headers["retry-after"] == "60" and reply.body == b""
+    assert len(upstream.requests) == 3
+    # The budget is per wallet, and the table holds a hash, not the address.
+    assert send(build(other), network=net, seats=seats, upstream=upstream)[0].status == 200
+    stored = str(sorted(seats.used))
+    assert wallet.hex not in stored and wallet.address not in stored
+    assert hashlib.sha256(wallet.hex.encode()).hexdigest() in stored
+
+
+def test_only_a_verified_request_is_counted():
+    # Otherwise anyone could spend a wallet's budget by naming it.
+    wallet = Wallet()
+    good = build(wallet)
+    seats = Seats()
+    refused(changed(good, X_Opal_Sig="00" * 64), network=listed(wallet), seats=seats)
+    refused(changed(good, X_Opal_Time=str(int(time.time()) - 300)), network=listed(wallet), seats=seats)
+    assert not seats.queries
+    unseated = Seats(seated=False)
+    refused(build(wallet, room=ROOM), seats=unseated)
+    assert unseated.counted == 0 and len(unseated.seat_queries) == 1
+
+
+def test_keys_of_small_order_are_refused():
+    # For such a key one fixed signature verifies for every message (api/_keys.py).
+    for raw in (bytes.fromhex("01" + "00" * 31), bytes(32), bytes.fromhex("ec" + "ff" * 30 + "7f")):
+        owner = b58encode(raw)
+        path, headers, body = build(Wallet())
+        forged = dict(headers, **{"X-Opal-Owner": owner, "X-Opal-Sig": (raw + bytes(32)).hex()})
+        seats = Seats()
+        refused((path, forged, body), network=lambda owner=owner: dict(DEVNET, integration_wallets=frozenset({owner})),
+                seats=seats)
+        assert not seats.queries
+    # A session key of small order would let anyone sign for that session.
+    wallet = Wallet()
+    stamp, msg = message("getUserRecords", "POST", b"{}", room=ROOM)
+    session, expires = "01" + "00" * 31, str(int(time.time()) + 3600)
+    grant = "\n".join((DEVNET["relay_grant"], ROOM, wallet.address, session, expires)).encode()
+    headers = {"X-Opal-Method": "POST", "X-Opal-Time": stamp, "X-Opal-Owner": wallet.address,
+               "X-Opal-Room": ROOM, "Authorization": "Bearer " + CREDENTIAL, "X-Opal-Session": session,
+               "X-Opal-Expires": expires, "X-Opal-Grant": wallet.sign(grant).hex(), "X-Opal-Sig": session + "00" * 32}
+    refused(("/api/devnet?route=getUserRecords", headers, b"{}"))
+
+
+def test_the_count_table_is_created_once_when_it_is_missing():
+    wallet = Wallet()
+    with patched(devnet, _budget_table=False):
+        seats = Seats(table=False)
+        assert send(build(wallet), network=listed(wallet), seats=seats)[0].status == 200
+        assert [sql for sql, _ in seats.queries if sql.startswith("CREATE TABLE IF NOT EXISTS opal_relay_use")]
+        again = Seats(table=False)
+        assert send(build(wallet), network=listed(wallet), seats=again)[0].status == 200
+        assert all("CREATE TABLE" not in sql and "to_regclass" not in sql for sql, _ in again.queries)
+
+
+def test_a_database_failure_while_counting_is_a_refusal():
+    wallet = Wallet()
+    reply = refused(build(wallet), network=listed(wallet),
+                    seats=Seats(error=RuntimeError("could not connect to db.internal as opal-marker")))
+    assert b"db.internal" not in reply.raw and b"opal-marker" not in reply.raw
+    refused(build(wallet), network=listed(wallet), env={"HELIUS_DEVNET_API_KEY": KEY})  # No database configured.
+
+
+def test_request_counts_against_postgresql():
+    """The real statements, when a database is there (CI and local runs with DATABASE_URL)."""
+    if not DATABASE_URL:
+        return
+    import psycopg
+    wallet, second, third = (os.urandom(32).hex() for _ in range(3))
+    hashed = {hashlib.sha256(name.encode()).hexdigest() for name in (wallet, second, third)}
+    with patched(devnet, _budget_table=False), psycopg.connect(DATABASE_URL, connect_timeout=5) as db:
+        assert [devnet.within_budget(db, wallet, 2) for _ in range(4)] == [True, True, False, False]
+        assert devnet.within_budget(db, second, 2)
+        minute = int(time.time()) // 60
+        old, recent = "old-" + wallet, "recent-" + wallet
+        db.execute("INSERT INTO opal_relay_use VALUES(%s,%s,9),(%s,%s,9)", (old, minute - 6, recent, minute - 5))
+        assert devnet.within_budget(db, third, 2)  # A wallet's first request of a minute sweeps old rows.
+        left = {row[0] for row in db.execute("SELECT wallet FROM opal_relay_use").fetchall()}
+        assert old not in left and recent in left and hashed <= left and wallet not in left
+        db.execute("DELETE FROM opal_relay_use WHERE wallet = ANY(%s)", (list(hashed) + [recent],))
 
 
 def test_body_size_limits():
@@ -387,7 +493,7 @@ def test_a_room_wallet_needs_its_seat_in_an_accepted_room():
     request = build(wallet, room=ROOM)
     reply, upstream, seats = send(request)
     assert reply.status == 200 and len(upstream.requests) == 1
-    ((sql, params),) = seats.queries
+    ((sql, params),) = seats.seat_queries
     digest = hashlib.sha256(CREDENTIAL.encode()).hexdigest()
     assert params == (ROOM, digest, wallet.hex, digest, wallet.hex)
     assert "r.accepted" in sql and "r.expires>now()" in sql
