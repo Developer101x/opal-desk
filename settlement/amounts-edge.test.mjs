@@ -204,7 +204,7 @@ test('writeQuote stores whole lamports only and reads back unchanged', () => {
 test('a legacy unit-price quote must be a plain decimal on a whole lamport', () => {
   assert.deepEqual(readQuote('0.5', '3'), {version: 1, lamports: 1_500_000_000n, unitText: '0.5'});
   assert.equal(readQuote('0.000000001', '1').lamports, 1n);
-  assert.equal(readQuote('999999999999', '1').lamports, 999_999_999_999_000_000_000n);
+  assert.equal(readQuote('18446744073', '1').lamports, 18_446_744_073_000_000_000n);
   for (const stored of ['0', '0.0', '0.000000000', '00', '01', '007', '1.', '.5', '1,5', '1e3', '1E-3', '-1', '+1', ' 1', '1 ', '1\n', '0x1',
     '1234567890123', '0.0000000001', '1.0000000000', '１', 'NaN', 'Infinity', ''])
     assert.equal(readQuote(stored, '1'), null, JSON.stringify(stored));
@@ -215,16 +215,13 @@ test('a legacy unit-price quote must be a plain decimal on a whole lamport', () 
   assert.equal(legacyTotal('0.5', '0.000000001'), null);
 });
 
-test('a legacy quote total is not held to the u64 limit', () => {
-  // FINDING (low): public/amounts.js:55-58. A v2 quote above u64 is refused, but a legacy unit
-  // price is only checked for its shape, so quantity x price can be far above anything a transfer
-  // can carry and still reads as a payable quote. The counterparty chooses the stored quote. The
-  // page then shows a total that cannot be paid, and the refusal is left to the transaction
-  // encoder further down. On mainnet the early-access cap in room.js refuses it earlier.
-  const quote = readQuote('999999999999.999999999', '999999999999');
-  assert.equal(quote.version, 1);
-  assert.ok(quote.lamports > U64);
-  assert.equal(readQuote('18446744073.709551616', '1').lamports, U64 + 1n);
+test('a legacy quote total is held to the u64 limit', () => {
+  // The counterparty chooses the stored quote, so a legacy unit price whose total is above
+  // anything a transfer can carry is no quote at all, like a v2 quote above the limit.
+  assert.equal(readQuote('999999999999.999999999', '999999999999'), null);
+  assert.equal(readQuote('18446744073.709551616', '1'), null);
+  assert.equal(readQuote('18446744073.709551615', '1').lamports, U64);
+  assert.equal(readQuote('1', '18446744073.709551615').lamports, U64);
 });
 
 test('unit price is cut, never rounded up, and says when it is cut', () => {

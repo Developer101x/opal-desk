@@ -55,7 +55,7 @@ const OpalAmounts = (() => {
     if (typeof stored === 'string') {
       if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,9})?$/.test(stored) || !/[1-9]/.test(stored)) return null;
       const lamports = legacyTotal(quantityText, stored);
-      return lamports ? {version: 1, lamports, unitText: stored} : null;
+      return lamports && lamports <= MAX ? {version: 1, lamports, unitText: stored} : null;
     }
     if (stored && stored.v === 2 && typeof stored.lamports === 'string' && /^[1-9]\d{0,19}$/.test(stored.lamports) && BigInt(stored.lamports) <= MAX) return {version: 2, lamports: BigInt(stored.lamports)};
     return null;

@@ -2,7 +2,6 @@
 import secrets
 import time
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 import hashlib
 import json
 import os
@@ -18,6 +17,7 @@ from psycopg.rows import dict_row
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _network import active_network, helius_key  # noqa: E402
+from _keys import wallet_key  # noqa: E402
 
 
 class Problem(Exception):
@@ -202,8 +202,8 @@ def verified_wallet(data, host, payload):
     message = "\n".join([active_network()["quote_domain"],host,data["id"],
                          data["action"],wallet,stamp,commitment])
     try:
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(wallet)).verify(bytes.fromhex(signature),message.encode())
-    except InvalidSignature:
+        wallet_key(bytes.fromhex(wallet)).verify(bytes.fromhex(signature),message.encode())
+    except (InvalidSignature, ValueError):  # ValueError: a key no wallet can hold (api/_keys.py)
         raise Problem(403, "Wallet signature could not be verified.")
     early = active_network()["early_access_wallets"]
     if early is None or (early and wallet not in {base58_hex(address) for address in early}):

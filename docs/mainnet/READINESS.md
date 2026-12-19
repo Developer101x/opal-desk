@@ -24,7 +24,7 @@ Changing either flag is a release decision, not a code cleanup. Do it in its own
 - [ ] Upgrade `@heliuslabs/spr` from `0.9.0-alpha` to a release Helius supports for mainnet (`0.10.0-alpha` came out on 14 December 2026). Read its changelog, then re-run every test and the two-wallet Devnet swap.
 - [ ] Get a Helius plan and a mainnet API key with rate limits that fit the expected traffic. Store it as `HELIUS_MAINNET_API_KEY` in the mainnet deployment only.
 - [x] Dedicated mainnet RPC for the browser: `api/rpc.py` forwards an allowlist of JSON-RPC methods to the keyed Helius endpoint, so the key stays on the server and the public endpoint is not used.
-- [ ] Rate-limit `/api/rpc` and `/api/devnet` per client (for example Vercel Firewall rules) so nobody can burn the Helius quota.
+- [ ] Rate-limit `/api/rpc` and `/api/devnet` per client (for example Vercel Firewall rules) so nobody can burn the Helius quota. Partly done: the relay (`/api/devnet`) counts each wallet's verified requests and answers 429 above 600 a minute (`relay_requests_per_minute` in `api/_network.py`). `/api/rpc` has no caller identity, so it still needs a per-client limit in front of it, and so does the relay for requests that fail its checks.
 
 ## 3. Code (beyond the network config in this change)
 

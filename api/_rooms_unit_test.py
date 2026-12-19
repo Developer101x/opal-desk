@@ -265,22 +265,19 @@ def test_bad_signatures_and_malformed_fields():
                 problem(400, lambda: rooms.verified_wallet(dict(good, **{name: value}), HOST, "p"), "Invalid " + name)
 
 
-def test_a_key_of_small_order_passes_the_signature_check():
-    # FINDING (low): api/rooms.py:205 and api/devnet.py:52 hand the wallet bytes to the library
-    # as they come. The neutral point of the curve (01 00 .. 00) is accepted as a public key, and
-    # with it one fixed signature verifies for EVERY message. So "a wallet signed this" can be
-    # satisfied by a wallet nobody holds. On Devnet this gains nothing over generating a throwaway
-    # key pair, and on mainnet the early-access list still applies, but a reviewer will ask for
-    # these keys to be refused (and for the reason no room can be bound to such a "wallet").
+def test_a_key_of_small_order_is_refused():
+    # The neutral point of the curve (01 00 .. 00) is a public key for which one fixed signature
+    # verifies for EVERY message, so "a wallet signed this" would hold for a wallet nobody holds.
+    # api/_keys.py refuses every such key before the signature is looked at.
     neutral = "01" + "00" * 31
-    fixed = neutral + "00" * 32
-    with environ():
-        for payload, action in (("anything", "create"), ("something else", "quote")):
-            data = {"id": ROOM, "action": action, "wallet": neutral, "timestamp": str(int(time.time())), "signature": fixed}
-            assert rooms.verified_wallet(data, HOST, payload) == neutral
-    with on(MAINNET):  # The early-access list still stops it.
-        data = {"id": ROOM, "action": "create", "wallet": neutral, "timestamp": str(int(time.time())), "signature": fixed}
-        problem(403, lambda: rooms.verified_wallet(data, HOST, "anything"), "early access")
+    for wallet in (neutral, "00" * 32, "01" + "00" * 30 + "80", "ec" + "ff" * 30 + "7f",
+                   "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"):
+        for net in (DEVNET, dict(MAINNET, early_access_wallets=frozenset())):
+            with on(net):
+                for payload, action in (("anything", "create"), ("something else", "quote")):
+                    data = {"id": ROOM, "action": action, "wallet": wallet, "timestamp": str(int(time.time())),
+                            "signature": wallet + "00" * 32}
+                    problem(403, lambda: rooms.verified_wallet(data, HOST, payload), "could not be verified")
 
 
 def test_early_access_list_is_checked_after_the_signature():
