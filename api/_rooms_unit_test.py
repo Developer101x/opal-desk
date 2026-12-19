@@ -166,6 +166,32 @@ def test_create_checks_each_field_before_anything_is_stored():
     not_opened(400, create(wallet, owner="c" * 64, guest="c" * 64), "independent credentials")
 
 
+def test_a_coin_without_a_mint_on_the_network_cannot_be_offered():
+    # DigitalDon has a Devnet test token but no confirmed real mint, so the page offers it on
+    # Devnet only. The service holds the same line for a request that does not come from the page.
+    wallet = Wallet()
+    open_mainnet = dict(MAINNET, early_access_wallets=frozenset())
+    for coin in ("tech", "bopzop", "mermail"):
+        opened(signed_on(open_mainnet, wallet, coin=coin), net=open_mainnet)
+    not_opened(400, signed_on(open_mainnet, wallet, coin="digitaldon"), "cannot be offered on mainnet", net=open_mainnet)
+    # A request without a coin is TECH, on both networks.
+    opened(signed_on(open_mainnet, wallet, coin=None), net=open_mainnet)
+    # The refusal comes before the wallet check: it says nothing about who is on the early-access list.
+    closed = dict(MAINNET, early_access_wallets=frozenset({Wallet().address}))
+    not_opened(400, signed_on(closed, wallet, coin="digitaldon"), "cannot be offered on mainnet", net=closed)
+
+
+def signed_on(net, wallet, **changes):
+    """create() signed for another network's quote prefix."""
+    data = create(wallet, **changes)
+    listing = "|public|%s|%s|%s" % (data["side"], data["qty"], data["roomKey"])
+    if data.get("coin") is not None:
+        listing += "|%s" % (data["coin"],)
+    payload = "%s%s%s%s" % (data["terms"], data["owner"], data["guest"], listing)
+    return signed(wallet, payload, "create", net=net, **{k: v for k, v in data.items()
+                  if k not in ("id", "action", "wallet", "timestamp", "signature")})
+
+
 def test_listing_quantity_is_exact_for_six_and_nine_decimals():
     wallet = Wallet()
     assert DEVNET["token_decimals"] == 6 and MAINNET["token_decimals"] == 9

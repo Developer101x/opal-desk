@@ -451,18 +451,18 @@ def test_request_counts_against_postgresql():
     if not DATABASE_URL:
         return
     import psycopg
-    wallet = os.urandom(32).hex()
+    wallet, second, third = (os.urandom(32).hex() for _ in range(3))
+    hashed = {hashlib.sha256(name.encode()).hexdigest() for name in (wallet, second, third)}
     with patched(devnet, _budget_table=False), psycopg.connect(DATABASE_URL, connect_timeout=5) as db:
-        db.execute("DROP TABLE IF EXISTS opal_relay_use")
         assert [devnet.within_budget(db, wallet, 2) for _ in range(4)] == [True, True, False, False]
-        assert devnet.within_budget(db, os.urandom(32).hex(), 2)
+        assert devnet.within_budget(db, second, 2)
         minute = int(time.time()) // 60
-        db.execute("INSERT INTO opal_relay_use VALUES('old',%s,9),('recent',%s,9)", (minute - 6, minute - 5))
-        assert devnet.within_budget(db, os.urandom(32).hex(), 2)  # A wallet's first request sweeps old rows.
+        old, recent = "old-" + wallet, "recent-" + wallet
+        db.execute("INSERT INTO opal_relay_use VALUES(%s,%s,9),(%s,%s,9)", (old, minute - 6, recent, minute - 5))
+        assert devnet.within_budget(db, third, 2)  # A wallet's first request of a minute sweeps old rows.
         left = {row[0] for row in db.execute("SELECT wallet FROM opal_relay_use").fetchall()}
-        assert "old" not in left and "recent" in left and len(left) == 4
-        assert all(len(name) == 64 for name in left - {"recent"}) and wallet not in left
-        db.execute("DELETE FROM opal_relay_use")
+        assert old not in left and recent in left and hashed <= left and wallet not in left
+        db.execute("DELETE FROM opal_relay_use WHERE wallet = ANY(%s)", (list(hashed) + [recent],))
 
 
 def test_body_size_limits():

@@ -22,4 +22,5 @@ None of the eight is open. New ones go here, each pinned by a test with a `FINDI
 ## Noted, not counted as findings
 
 - `api/rpc.py` has no caller authentication: a request without an `Origin` header passes. It needs per-client rate limits before mainnet (readiness checklist, Dependencies). The relay's per-wallet budget does not cover it.
+- `npm audit` reports three low-severity advisories, all one chain: `elliptic` (GHSA-848j-6mx2-7j84), used by `@phala/dcap-qvl`, used by the pinned `@heliuslabs/spr` to check the prover's attestation. No fixed `elliptic` exists. Check again when the SDK is upgraded (readiness checklist, Dependencies), and ask the reviewer whether the attestation check is affected.
 - `combineSettlementSignatures` trusts the two keys it is given and does not read the signers from the message. Its caller passes the room's wallets.

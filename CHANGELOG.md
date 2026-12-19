@@ -9,6 +9,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
 - A malformed answer from the price source, or a malformed coin name, now gets a clear error instead of a generic one.
 - Keys that no wallet can hold (the small-order points of the curve) are refused for room actions, relay requests and relay sessions.
+- A public offer for a coin that has no confirmed mint on the deployment's network is refused by the service, not only by the page. On Devnet all four coins stay available.
 - An old-style unit-price quote whose total is larger than any transfer can carry is no longer read as a quote.
 
 ### Changed

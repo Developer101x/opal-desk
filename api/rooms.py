@@ -297,6 +297,9 @@ def run(db, data, auth, host):
             if data.get("coin") is not None:
                 coin = field(data,"coin",r"tech|bopzop|mermail|digitaldon")
                 listing += "|" + coin
+            # A coin without a confirmed mint on this network is listed on the page but not offered.
+            if coin not in active_network()["coins"]:
+                raise Problem(400,"This coin cannot be offered on " + active_network()["label"] + " yet.")
         creator = verified_wallet(data, host, terms + owner + guest + listing)
         if owner == guest:
             raise Problem(400, "Use independent credentials.")
