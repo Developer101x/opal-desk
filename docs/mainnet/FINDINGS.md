@@ -24,4 +24,3 @@ Weaknesses found by our own tests on 16 December 2026, before any independent re
 
 - `api/rpc.py` has no caller authentication: a request without an `Origin` header passes. It needs per-client rate limits before mainnet (readiness checklist, Dependencies).
 - `combineSettlementSignatures` trusts the two keys it is given and does not read the signers from the message. Its caller passes the room's wallets.
-- `api/_network_test.py` runs its checks at import and has no `test_` functions, so pytest counts none of them. CI runs the file directly as well.
