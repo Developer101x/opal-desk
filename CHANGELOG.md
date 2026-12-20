@@ -8,6 +8,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
 - A malformed answer from the price source, or a malformed coin name, now gets a clear error instead of a generic one.
+- The check that keeps mainnet locked could be passed by setting the flag a second time further down the file, or by an expression that starts with the locked value. It now requires one plain value, set once.
 
 ## [0.4.0] - 2026-12-16
 
