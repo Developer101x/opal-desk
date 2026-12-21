@@ -52,6 +52,7 @@ DATABASE_URL=postgresql://... python3 settlement/rooms_api_test.py
 # repository checks
 node scripts/check-mainnet-lock.mjs
 python3 -I scripts/check-links.py
+node scripts/check-site.mjs
 
 # static pages
 python3 -m http.server 8080 --directory public

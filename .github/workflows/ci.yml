@@ -88,6 +88,8 @@ jobs:
         run: node scripts/check-mainnet-lock.mjs
       - name: Markdown links resolve
         run: python3 -I scripts/check-links.py
+      - name: Site links, assets, sitemap and security.txt
+        run: node scripts/check-site.mjs
       - name: JSON files parse
         run: |
           for f in vercel.json versions.json public/site.webmanifest settlement/package.json; do

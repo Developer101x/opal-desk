@@ -72,7 +72,7 @@ Rooms need the Python functions, PostgreSQL and a Helius Devnet key. Copy `.env.
 | --- | --- |
 | Settlement tests and bundle | `npm test`, then a rebuild that must match the committed bundle |
 | Room service tests | Network lock, kill switch and network tables, then room states against PostgreSQL 16 |
-| Mainnet lock, links and config | `scripts/check-mainnet-lock.mjs`, relative Markdown links, JSON files, page scripts, a scan for committed keys |
+| Mainnet lock, links and config | `scripts/check-mainnet-lock.mjs`, relative Markdown links, site links and assets (`scripts/check-site.mjs`), JSON files, page scripts, a scan for committed keys |
 
 ## Releases
 

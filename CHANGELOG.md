@@ -4,6 +4,10 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ## Unreleased
 
+### Added
+
+- A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
+
 ### Fixed
 
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.

@@ -35,6 +35,7 @@ python3 -I api/_network_test.py
 python3 -m pytest -q api
 node scripts/check-mainnet-lock.mjs
 python3 -I scripts/check-links.py
+node scripts/check-site.mjs
 ```
 
 `npm run build` rewrites `public/devnet-room.mjs`. Commit it when anything under `settlement/` changed. CI fails if the committed bundle does not match its source.
