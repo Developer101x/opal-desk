@@ -36,6 +36,7 @@ A holder offers a fixed amount of a coin for one total in SOL. One buyer answers
 | See finalized Devnet swaps with their signatures | [Settled swaps](https://opal-desk-preview.vercel.app/#/settled) |
 | Understand how the pieces fit | [`docs/architecture.md`](docs/architecture.md) |
 | Know who can see what | [`docs/privacy.md`](docs/privacy.md) |
+| Understand a message the room showed you | [`docs/troubleshooting.md`](docs/troubleshooting.md) |
 | Report a vulnerability | [`SECURITY.md`](SECURITY.md) |
 | Change the code | [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`AGENTS.md`](AGENTS.md) for coding assistants |
 

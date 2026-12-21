@@ -1,0 +1,130 @@
+# Troubleshooting
+
+What the quote room says when something does not go through, what it means, and what to do. Every quoted message below is the exact text the page or the room service shows. CI checks that each one still exists in the code.
+
+Two things hold in every case on this page:
+
+- **No message here means funds were lost.** Funds move only when your wallet approves a transaction. A refused step moved nothing.
+- **Do not deposit or pay a second time** because a balance looks old. Read the balance again first.
+
+Opal Desk is a Solana Devnet preview with test tokens.
+
+## Opening a room or a link
+
+> This link is incomplete. Ask for the invitation again and open the whole link, including everything after the # sign.
+
+The part after `#` is the room key. Some chat apps cut it off or break the link across lines. Ask the other person to send it again, and copy the whole link.
+
+> This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened. No funds moved.
+
+Open a new room. If you had already deposited for this room, your deposit is still in your private balance and you can use it in the next room.
+
+> Another wallet took it, or the room closed after 24 hours. No funds moved. Open your own room or pick another offer.
+
+A public offer goes to the first separate wallet that claims it.
+
+> A separate wallet must take an open offer.
+
+You are connected with the wallet that created the offer. Take it with a different wallet, or wait for someone else.
+
+> Room capacity reached.
+
+The preview limits how many rooms can be open at once. Try again later.
+
+## Wallets and signatures
+
+> Signature expired. Sign again.
+
+A signed request is valid for a short time. Your device clock may be off, or the wallet prompt stayed open too long. Check the clock and sign again.
+
+> Wallet signature could not be verified.
+
+The signature does not match the wallet address or the request. Reconnect the wallet and try again. If you switched accounts inside the wallet, switch back.
+
+> The wallet account changed. Check the address shown here before you continue.
+
+Your wallet now reports a different account than the one you connected. Compare the address on the page with the one you mean to trade with.
+
+> This is not the wallet that signed your side of the offer. Switch back to that wallet. Nothing was signed.
+
+Each side of a room belongs to one wallet from the first signed step on.
+
+> Use the wallet that created this room.
+
+Only the wallet that opened the room can accept or decline offers in it.
+
+> Use the original, separate trader wallet.
+
+The buyer's seat is already taken by another wallet, or you are trying to answer your own room.
+
+## Offers and quotes
+
+> Your current offer is still open. Wait for the decision or until it expires.
+
+One offer at a time. The seller has five minutes to accept or decline. After that you can send a new one.
+
+> This offer expired. Nothing was agreed.
+
+The five minutes passed. Send a new offer.
+
+> This offer was replaced. Reload to see the current one.
+
+The other side sent a newer offer while you were looking at an older one. An acceptance always applies to one exact offer, so reload and decide on the current one.
+
+> This offer was already accepted. Reload the room.
+
+The terms are locked. Reload to continue with the deposit.
+
+> You already declined this offer. Wait for a new one.
+
+> The stored offer is not a payable amount. Nothing was agreed. Ask for a new offer.
+
+The page could not read the offer as an amount it can pay. Nothing is locked.
+
+> No reference price is available right now. Name your own total.
+
+The reference price comes from a public market feed and is only a guide. The room works without it.
+
+## Balances and deposits
+
+> Private balance is still syncing. Nothing is lost. Read balances again in a moment.
+
+The privacy service has not caught up with your last transaction yet. Wait a little and read the balances again. Do not deposit again.
+
+SOL in your wallet pays network fees. It does not pay for the swap until you deposit it into your private balance. The page names the amount that is missing on your side.
+
+## Signing the swap
+
+> Sign the current swap draft first.
+
+The swap was prepared again, for example because the first draft expired. Sign the current one.
+
+> This settlement step already exists.
+
+That step was already stored, usually because of a second click or a second tab. Reload the room. It shows the next step.
+
+> This swap is final. If your private balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again.
+
+Both sides see the same transaction signature. You can look it up in an explorer.
+
+The buyer signs first, then the seller within about a minute. If the minute passes, nothing moves and the buyer signs again.
+
+## The service
+
+> The room service did not answer. Try again.
+
+A network problem between your browser and the service. Your room is unchanged.
+
+> Opal Desk is paused by its operator. New rooms, offers, quotes and swap signatures are on hold.
+
+The operator has paused new trading. Rooms stay readable. See the [incident runbook](mainnet/RUNBOOK.md) for what a pause covers.
+
+## After a reload
+
+Reloading in the middle of a swap does not lose funds, but the page and the room can show different progress afterwards. Resuming an interrupted swap in the same room is not reliable yet and is the next piece of work ([readiness checklist](mainnet/READINESS.md)). If a room looks stuck after a reload, open a new room with the same person. What you deposited stays in your private balance.
+
+One limit to know: the page offers a withdrawal only after a room's swap is final. A deposit made for a swap that never happened stays in your private balance and can pay for a later swap, but the page cannot withdraw it on its own yet. This is listed as open work in the readiness checklist.
+
+## Still stuck
+
+Open an issue with the bug form. Say which message you saw and at which step. Never paste a seed phrase, a private key or a full invitation link. For anything that could put funds or quotes at risk, report privately as described in [SECURITY.md](../SECURITY.md).

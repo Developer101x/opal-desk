@@ -6,6 +6,7 @@ Opal Desk is a Solana Devnet preview with test tokens. Mainnet is locked.
 
 - [Architecture](architecture.md): the page, the settlement bundle, the room service and the relay, and what each one is trusted with
 - [Privacy model](privacy.md): who can see what, in an invite-only room and in a public offer
+- [Troubleshooting](troubleshooting.md): what each message in the room means and what to do
 - [Glossary](glossary.md): room, quote, block, private balance and the other terms the page uses
 
 ## Work on it

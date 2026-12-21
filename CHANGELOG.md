@@ -6,6 +6,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Added
 
+- A troubleshooting guide that explains each message the room shows and what to do. CI checks that every quoted message still exists in the code.
 - A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
 
 ### Fixed

@@ -6,6 +6,7 @@
 - [README](README.md): what it is, how a swap works, what is private, how to run it
 - [Architecture](docs/architecture.md): page, settlement bundle, room service, relay
 - [Privacy model](docs/privacy.md): who can see what, and why
+- [Troubleshooting](docs/troubleshooting.md): the room's messages and what to do about each
 - [Development](docs/development.md): local setup, tests, the room service
 - [Security](SECURITY.md): how to report a vulnerability, scope
 - [versions.json](versions.json): current component versions and network
