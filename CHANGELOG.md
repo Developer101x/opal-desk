@@ -7,10 +7,12 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 ### Added
 
 - A troubleshooting guide that explains each message the room shows and what to do. CI checks that every quoted message still exists in the code.
+- CI now checks that every page carries a strict Content-Security-Policy with no inline code, and that the security headers stay in place on every route.
 - A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
 
 ### Fixed
 
+- The old `/preview/` redirect page had no Content-Security-Policy. It has the same strict policy as the other pages now.
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
 - A malformed answer from the price source, or a malformed coin name, now gets a clear error instead of a generic one.
 - The check that keeps mainnet locked could be passed by setting the flag a second time further down the file, or by an expression that starts with the locked value. It now requires one plain value, set once.

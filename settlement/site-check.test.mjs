@@ -12,12 +12,18 @@ const repo = fileURLToPath(new URL('..', import.meta.url));
 const script = join(repo, 'scripts', 'check-site.mjs');
 const ORIGIN = 'https://opal-desk-preview.vercel.app';
 
+const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">`;
+const HEADERS = [['X-Content-Type-Options', 'nosniff'], ['X-Frame-Options', 'DENY'], ['Content-Security-Policy', "frame-ancestors 'none'"],
+  ['Referrer-Policy', 'no-referrer'], ['Strict-Transport-Security', 'max-age=63072000; includeSubDomains']];
+const vercel = headers => JSON.stringify({ outputDirectory: 'public', headers: [{ source: '/(.*)', headers: headers.map(([key, value]) => ({ key, value })) }] });
+
 const good = {
-  'public/index.html': '<link rel="icon" href="/brand/mark.png"><script src="/app.js?v=3"></script>'
+  'vercel.json': vercel(HEADERS),
+  'public/index.html': CSP + '<link rel="icon" href="/brand/mark.png"><script src="/app.js?v=3"></script>'
     + '<a href="/desk.html">room</a><a href="/#/docs">docs</a><a href="https://x.com/OpalDeskApp">x</a>'
     + `<meta property="og:image" content="${ORIGIN}/brand/mark.png"><script src="/api/network"></script>`,
-  'public/desk.html': '<a href="/">home</a>',
-  'public/security.html': '<p>report privately</p>',
+  'public/desk.html': CSP + '<a href="/">home</a>',
+  'public/security.html': CSP + '<p>report privately</p>',
   'public/app.js': "const logo = '/brand/mark.png';",
   'public/brand/mark.png': 'png',
   'public/site.webmanifest': '{"start_url":"/","icons":[{"src":"/brand/mark.png"}]}',
@@ -83,4 +89,32 @@ test('security.txt must exist, name a contact and a real policy page, and not be
   fails({}, /expired on/, '2028-01-01T00:00:00Z');
   fails({}, /expires within 30 days/, '2027-12-01T00:00:00Z');
   assert.equal(run({}, '2027-11-01T00:00:00Z').status, 0);
+});
+
+test('every page needs a strict Content-Security-Policy and no inline code', () => {
+  const page = policy => ({ 'public/desk.html': `<meta http-equiv="Content-Security-Policy" content="${policy}"><a href="/">home</a>` });
+  const strict = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  assert.equal(run(page(strict + "; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.devnet.solana.com")).status, 0);
+  fails({ 'public/desk.html': '<a href="/">home</a>' }, /public\/desk\.html: no Content-Security-Policy/);
+  fails(page("default-src 'self' https://cdn.example.com; object-src 'none'; base-uri 'none'; form-action 'none'"), /default-src must be 'self' only/);
+  fails(page("default-src 'self'; base-uri 'none'; form-action 'none'"), /object-src must be 'none'/);
+  fails(page(strict + "; script-src 'self' 'unsafe-inline'"), /script-src allows 'unsafe-inline'/);
+  fails(page(strict + "; script-src 'self' 'unsafe-eval'"), /script-src allows 'unsafe-eval'/);
+  fails(page(strict + '; img-src *'), /img-src allows \*/);
+  fails(page(strict + '; connect-src https:'), /connect-src allows https:/);
+  fails({ 'public/desk.html': CSP + '<script>alert(1)</script>' }, /inline <script>/);
+  fails({ 'public/desk.html': CSP + '<style>a{}</style>' }, /inline <style>/);
+  fails({ 'public/desk.html': CSP + '<a href="/" onclick="go()">home</a>' }, /inline event handler/);
+});
+
+test('vercel.json must keep the security headers on every route', () => {
+  for (const [name] of HEADERS) {
+    fails({ 'vercel.json': vercel(HEADERS.filter(([key]) => key !== name)) }, new RegExp(`vercel\\.json: ${name} is missing or weakened`));
+  }
+  const swap = (name, value) => vercel(HEADERS.map(([key, old]) => [key, key === name ? value : old]));
+  fails({ 'vercel.json': swap('X-Frame-Options', 'SAMEORIGIN') }, /X-Frame-Options is missing or weakened/);
+  fails({ 'vercel.json': swap('Referrer-Policy', 'unsafe-url') }, /Referrer-Policy is missing or weakened/);
+  fails({ 'vercel.json': swap('Strict-Transport-Security', 'max-age=3600') }, /shorter than one year/);
+  fails({ 'vercel.json': JSON.stringify({ outputDirectory: '.', headers: JSON.parse(vercel(HEADERS)).headers }) }, /outputDirectory must be public/);
+  fails({ 'vercel.json': null }, /vercel\.json is missing/);
 });

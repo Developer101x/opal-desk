@@ -4,6 +4,8 @@
 //   - every image path named in the page scripts and stylesheets exists
 //   - the web manifest icons, the sitemap entries and security.txt point at real pages
 //   - security.txt has not expired and will not expire within 30 days
+//   - every page carries a strict Content-Security-Policy and no inline script or style
+//   - vercel.json still sends the security headers on every route
 // Run with `node scripts/check-site.mjs`. An optional first argument names another checkout.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -76,6 +78,55 @@ if (existsSync(preview)) {
     if (!logos.length) problems.push('public/preview/preview.js: no project logo names found. Update scripts/check-site.mjs.');
     for (const logo of logos) expect('public/preview/preview.js', `/projects/${logo}.png`);
   }
+}
+
+// Every page must carry a strict Content-Security-Policy: own origin only, no plugins, no inline or
+// evaluated script. WebAssembly is the one exception, because the settlement bundle needs it.
+for (const file of files.filter(f => f.endsWith('.html'))) {
+  const text = readFileSync(file, 'utf8');
+  const policy = (text.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/) || [])[1];
+  if (!policy) {
+    problems.push(`${rel(file)}: no Content-Security-Policy`);
+  } else {
+    const rules = Object.fromEntries(policy.split(';').map(part => part.trim().split(/\s+/)).map(([name, ...values]) => [name, values]));
+    if ((rules['default-src'] || []).join(' ') !== "'self'") problems.push(`${rel(file)}: default-src must be 'self' only`);
+    for (const name of ['object-src', 'base-uri', 'form-action']) {
+      if ((rules[name] || []).join(' ') !== "'none'") problems.push(`${rel(file)}: ${name} must be 'none'`);
+    }
+    for (const [name, values] of Object.entries(rules)) {
+      for (const value of values) {
+        if (value === "'unsafe-inline'" || value === "'unsafe-eval'" || value === '*' || value === 'data:' || /^https?:$/.test(value)) {
+          problems.push(`${rel(file)}: ${name} allows ${value}`);
+        }
+      }
+    }
+  }
+  if (/<script(?![^>]*\bsrc=)[^>]*>/.test(text)) problems.push(`${rel(file)}: inline <script>`);
+  if (/<style[\s>]/.test(text)) problems.push(`${rel(file)}: inline <style>`);
+  if (/<[^>]+\son[a-z]+\s*=/.test(text)) problems.push(`${rel(file)}: inline event handler`);
+}
+
+// The headers every response must carry (vercel.json, first rule, all routes).
+const REQUIRED_HEADERS = {
+  'X-Content-Type-Options': /^nosniff$/,
+  'X-Frame-Options': /^DENY$/,
+  'Content-Security-Policy': /frame-ancestors 'none'/,
+  'Referrer-Policy': /^no-referrer$/,
+  'Strict-Transport-Security': /max-age=(\d+)/,
+};
+const vercel = join(root, 'vercel.json');
+if (!existsSync(vercel)) {
+  problems.push('vercel.json is missing');
+} else {
+  const config = JSON.parse(readFileSync(vercel, 'utf8'));
+  const everywhere = (config.headers || []).find(rule => rule.source === '/(.*)');
+  const sent = Object.fromEntries(((everywhere || {}).headers || []).map(h => [h.key, h.value]));
+  for (const [name, pattern] of Object.entries(REQUIRED_HEADERS)) {
+    const match = (sent[name] || '').match(pattern);
+    if (!match) problems.push(`vercel.json: ${name} is missing or weakened on /(.*)`);
+    else if (name === 'Strict-Transport-Security' && Number(match[1]) < 31536000) problems.push('vercel.json: Strict-Transport-Security is shorter than one year');
+  }
+  if (config.outputDirectory !== 'public') problems.push('vercel.json: outputDirectory must be public');
 }
 
 const manifest = join(site, 'site.webmanifest');
