@@ -15,7 +15,7 @@ const ORIGIN = 'https://opal-desk-preview.vercel.app';
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">`;
 const HEADERS = [['X-Content-Type-Options', 'nosniff'], ['X-Frame-Options', 'DENY'], ['Content-Security-Policy', "frame-ancestors 'none'"],
   ['Referrer-Policy', 'no-referrer'], ['Strict-Transport-Security', 'max-age=63072000; includeSubDomains']];
-const vercel = headers => JSON.stringify({ outputDirectory: 'public', headers: [{ source: '/(.*)', headers: headers.map(([key, value]) => ({ key, value })) }] });
+const vercel = (headers, regions = ['fra1']) => JSON.stringify({ outputDirectory: 'public', regions, headers: [{ source: '/(.*)', headers: headers.map(([key, value]) => ({ key, value })) }] });
 
 const good = {
   'vercel.json': vercel(HEADERS),
@@ -115,6 +115,10 @@ test('vercel.json must keep the security headers on every route', () => {
   fails({ 'vercel.json': swap('X-Frame-Options', 'SAMEORIGIN') }, /X-Frame-Options is missing or weakened/);
   fails({ 'vercel.json': swap('Referrer-Policy', 'unsafe-url') }, /Referrer-Policy is missing or weakened/);
   fails({ 'vercel.json': swap('Strict-Transport-Security', 'max-age=3600') }, /shorter than one year/);
-  fails({ 'vercel.json': JSON.stringify({ outputDirectory: '.', headers: JSON.parse(vercel(HEADERS)).headers }) }, /outputDirectory must be public/);
+  fails({ 'vercel.json': JSON.stringify({ ...JSON.parse(vercel(HEADERS)), outputDirectory: '.' }) }, /outputDirectory must be public/);
   fails({ 'vercel.json': null }, /vercel\.json is missing/);
+});
+
+test('vercel.json must say where the functions run, or they end up an ocean away from the database', () => {
+  for (const regions of [null, [], ['fra1', 'iad1'], 'fra1']) fails({ 'vercel.json': vercel(HEADERS, regions) }, /vercel\.json: regions must name the one region the database is in/);
 });

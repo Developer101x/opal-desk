@@ -240,8 +240,6 @@ def refuse_if_paused(db):
 
 def run(db, data, auth, host):
     action = data.get("action")
-    if action == "reference_price":
-        return reference_price(data.get("coin", "tech"))
     if action == "offers":
         if paused(db):
             return {"offers": [], "paused": True}
@@ -374,10 +372,6 @@ def run(db, data, auth, host):
         if not row["accepted"] or not signers or not signers["trader"]:
             raise Problem(409, "Accept the quote first.")
         role = "owner" if owner else "guest"
-        db.execute("""CREATE TABLE IF NOT EXISTS opal_swap_parts (
-            room text REFERENCES opal_rooms(id) ON DELETE CASCADE,
-            role text NOT NULL, phase text NOT NULL, payload text NOT NULL,
-            PRIMARY KEY(room,role,phase))""")
         if action == "swap_publish":
             # "signature/N" is a re-signed swap draft after an expired blockhash. Rounds open in
             # order. The payments ("leg") stay fixed for the room, so only one round can settle.
@@ -437,31 +431,54 @@ def run(db, data, auth, host):
 
 
 def swap_cancelled(db, room):
-    """Whether one side ended the accepted swap. The parts table exists once a room reached settlement."""
-    return bool(db.execute("SELECT to_regclass('opal_swap_parts') AS name").fetchone()["name"]
-        and db.execute("SELECT 1 FROM opal_swap_parts WHERE room=%s AND phase='cancel'", (room,)).fetchone())
+    """Whether one side ended the accepted swap."""
+    return bool(db.execute("SELECT 1 FROM opal_swap_parts WHERE room=%s AND phase='cancel'", (room,)).fetchone())
 
 
+# Created on first use. A table that exists keeps its rows, and later columns are added to it.
+TABLES = """
+CREATE TABLE IF NOT EXISTS opal_rooms(
+    id text PRIMARY KEY, owner_hash text NOT NULL, guest_hash text NOT NULL,
+    terms text NOT NULL, quote text, deadline timestamptz, accepted boolean DEFAULT false,
+    expires timestamptz NOT NULL DEFAULT (now()+interval '24 hours'));
+ALTER TABLE opal_rooms ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
+ALTER TABLE opal_rooms ADD COLUMN IF NOT EXISTS declined integer;
+CREATE TABLE IF NOT EXISTS opal_signers(room text PRIMARY KEY
+    REFERENCES opal_rooms(id) ON DELETE CASCADE, creator text NOT NULL, trader text);
+CREATE TABLE IF NOT EXISTS opal_offers(room text PRIMARY KEY
+    REFERENCES opal_rooms(id) ON DELETE CASCADE, side text NOT NULL, qty text NOT NULL,
+    room_key text NOT NULL, claimed boolean NOT NULL DEFAULT false);
+ALTER TABLE opal_offers ADD COLUMN IF NOT EXISTS coin text NOT NULL DEFAULT 'tech';
+CREATE TABLE IF NOT EXISTS opal_swap_parts(room text REFERENCES opal_rooms(id) ON DELETE CASCADE,
+    role text NOT NULL, phase text NOT NULL, payload text NOT NULL, PRIMARY KEY(room,role,phase));
+CREATE TABLE IF NOT EXISTS opal_settled(signature text PRIMARY KEY,
+    room text UNIQUE NOT NULL, settled bigint NOT NULL);
+CREATE TABLE IF NOT EXISTS opal_service_flags(name text PRIMARY KEY,
+    enabled boolean NOT NULL DEFAULT false, note text, updated timestamptz NOT NULL DEFAULT now());
+"""
+# The newest column of each table: when these exist, there is nothing to do.
+COLUMNS = {"opal_rooms.revision", "opal_rooms.declined", "opal_signers.trader", "opal_offers.coin",
+           "opal_swap_parts.payload", "opal_settled.settled", "opal_service_flags.enabled"}
 MIGRATED = False
 
 
 def migrate(db):
-    """Adds the decision columns once. Existing rooms keep revision 0 and no decline."""
+    """Creates what is missing, looked up once per function instance: every statement is a round trip."""
     global MIGRATED
     if MIGRATED:
         return
-    have = {r["column_name"] for r in db.execute("""SELECT column_name FROM information_schema.columns
-        WHERE table_name='opal_rooms' AND column_name IN ('revision','declined')""").fetchall()}
-    if have != {"revision", "declined"}:
-        db.execute("SELECT pg_advisory_xact_lock(724021)")
-        db.execute("ALTER TABLE opal_rooms ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0")
-        db.execute("ALTER TABLE opal_rooms ADD COLUMN IF NOT EXISTS declined integer")
+    have = {r["name"] for r in db.execute("""SELECT table_name || '.' || column_name AS name
+        FROM information_schema.columns WHERE table_schema=current_schema()""").fetchall()}
+    if not COLUMNS <= have:
+        db.execute("SELECT pg_advisory_xact_lock(724018)")
+        db.execute(TABLES)
         db.commit()  # Saved on its own: a request that is refused further down rolls back.
     MIGRATED = True
 
 
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
+        global MIGRATED
         try:
             origin = self.headers.get("Origin")
             if origin and urlsplit(origin).netloc != self.headers.get("Host"):
@@ -475,36 +492,12 @@ class handler(BaseHTTPRequestHandler):
                 raise Problem(400, "Invalid request.")
             if (data.get("action") in ("swap_publish","swap_read")) != swap_path:
                 raise Problem(400, "Invalid action for this endpoint.")
-            with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=6, row_factory=dict_row) as db:
-                if not db.execute("SELECT to_regclass('opal_rooms') AS name").fetchone()["name"]:
-                    db.execute("SELECT pg_advisory_xact_lock(724018)")
-                    db.execute("""CREATE TABLE IF NOT EXISTS opal_rooms(
-                        id text PRIMARY KEY, owner_hash text NOT NULL, guest_hash text NOT NULL,
-                        terms text NOT NULL, quote text, deadline timestamptz, accepted boolean DEFAULT false,
-                        expires timestamptz NOT NULL DEFAULT (now()+interval '24 hours'))""")
-                if not db.execute("SELECT to_regclass('opal_signers') AS name").fetchone()["name"]:
-                    db.execute("SELECT pg_advisory_xact_lock(724018)")
-                    db.execute("""CREATE TABLE IF NOT EXISTS opal_signers(room text PRIMARY KEY
-                        REFERENCES opal_rooms(id) ON DELETE CASCADE,creator text NOT NULL,trader text)""")
-                if not db.execute("SELECT to_regclass('opal_offers') AS name").fetchone()["name"]:
-                    db.execute("SELECT pg_advisory_xact_lock(724020)")
-                    db.execute("""CREATE TABLE IF NOT EXISTS opal_offers(room text PRIMARY KEY
-                        REFERENCES opal_rooms(id) ON DELETE CASCADE, side text NOT NULL,qty text NOT NULL,
-                        room_key text NOT NULL, claimed boolean NOT NULL DEFAULT false)""")
-                if not db.execute("""SELECT 1 AS x FROM information_schema.columns WHERE table_name='opal_offers'
-                        AND column_name='coin'""").fetchone():
-                    db.execute("SELECT pg_advisory_xact_lock(724022)")
-                    db.execute("ALTER TABLE opal_offers ADD COLUMN IF NOT EXISTS coin text NOT NULL DEFAULT 'tech'")
-                if not db.execute("SELECT to_regclass('opal_settled') AS name").fetchone()["name"]:
-                    db.execute("SELECT pg_advisory_xact_lock(724023)")
-                    db.execute("""CREATE TABLE IF NOT EXISTS opal_settled(signature text PRIMARY KEY,
-                        room text UNIQUE NOT NULL, settled bigint NOT NULL)""")
-                if not db.execute("SELECT to_regclass('opal_service_flags') AS name").fetchone()["name"]:
-                    db.execute("SELECT pg_advisory_xact_lock(724024)")
-                    db.execute("""CREATE TABLE IF NOT EXISTS opal_service_flags(name text PRIMARY KEY,
-                        enabled boolean NOT NULL DEFAULT false, note text, updated timestamptz NOT NULL DEFAULT now())""")
-                migrate(db)
-                result = run(db, data, self.headers.get("Authorization", ""), self.headers.get("Host",""))
+            if data.get("action") == "reference_price":  # A public price. It leaves an idle database asleep.
+                result = reference_price(data.get("coin", "tech"))
+            else:
+                with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=6, row_factory=dict_row) as db:
+                    migrate(db)
+                    result = run(db, data, self.headers.get("Authorization", ""), self.headers.get("Host",""))
             status = 200
         except Problem as exc:
             status, result = exc.status, {"error":str(exc)}
@@ -512,6 +505,7 @@ class handler(BaseHTTPRequestHandler):
             status, result = 400, {"error":"Invalid request."}
         except Exception as exc:
             print("Room service error", type(exc).__name__)
+            MIGRATED = False  # Look at the tables again: the database may have been replaced.
             status, result = 503, {"error":"Room service unavailable. Please retry."}
         self.send_response(status)
         self.send_header("Content-Type","application/json")

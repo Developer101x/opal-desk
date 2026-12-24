@@ -21,6 +21,8 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Fixed
 
+- Every request to the room service took about 1.5 seconds, also while a signature ran out. The functions ran in Washington and the database is in Frankfurt, and each request went back and forth about 15 times. The functions now run in Frankfurt as well, and the service looks up its tables once instead of on every request.
+- An open room page kept the database awake around the clock, because it asks for the reference price once a minute. That request no longer touches the database.
 - “Withdraw to my wallet” failed for tokens, so a buyer could not move a received token out of the private balance. SOL was not affected and nothing was lost. The page compared the target of the withdrawal with the wallet address, but a token goes to the wallet's token account. The check now names the exact account for each coin.
 - “Withdraw to my wallet” ignored clicks for up to 40 seconds after a swap, without a word, because the page was still reading the private balance. The swap step now ends with the swap. A withdrawal starts right away and waits until the privacy service knows the swap, so it never finds the old balance. Any other click that has to wait is answered.
 - After a swap, the private balance was read without success when the room service had confirmed the swap, and the page said that it was still syncing.

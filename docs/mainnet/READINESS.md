@@ -67,7 +67,7 @@ Still open:
 
 ## 5. Operations
 
-- [ ] A separate mainnet deployment with its own domain, database, keys and environment. Never point Devnet and mainnet at the same database.
+- [ ] A separate mainnet deployment with its own domain, database, keys and environment. Never point Devnet and mainnet at the same database. Create the database in the region `vercel.json` names for the functions.
 - [ ] Monitoring and alerts for relay errors, RPC errors, failed simulations, swaps stuck between signatures, and Helius quota. Started on 24 December: an hourly check of the live site (`scripts/check-live-site.mjs`) and a daily check of the Devnet privacy program each open an issue when something is wrong. The other signals are open.
 - [ ] An incident runbook: who decides, how to pause, how to tell users, and how users withdraw if Opal is down. Their private balance belongs to their wallet keys, not to Opal. Draft in [RUNBOOK.md](RUNBOOK.md). Still needs the on-call names, the founder's deputy and the status channels, and the founder's sign-off.
 - [ ] Key handling. No Opal server key can move user funds. Keep it that way, and document it as a security property. Stated in [RUNBOOK.md](RUNBOOK.md); the security review should confirm it.

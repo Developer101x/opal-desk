@@ -69,6 +69,7 @@ python3 -m http.server 8080 --directory public
 - **Files in `api/` become deployed functions** unless their name starts with an underscore. Helpers and tests are named `_name.py` and `_name_test.py`.
 - **`public/devnet-room.mjs` is generated.** Edit `settlement/browser-room.mjs` and rebuild. The build is reproducible, and CI compares the result.
 - **Public and private balance are different things.** SOL in the wallet pays fees. It does not cover the private payment until it is deposited.
+- **Every database statement is a round trip.** Two traders wait for the room service while a signature runs out. A test in `api/_rooms_unit_test.py` lists what a request may ask. The functions run in the region of the database (`regions` in `vercel.json`).
 - **Decimals differ per network:** 6 for the Devnet test tokens, 9 for the real coins. Read the value from the network table. Do not hard-code it.
 - **The invite key lives in the URL fragment.** Never send it to the service, log it or put it in a query string. Public offers are different: there the service holds the room key.
 - **Strict Content-Security-Policy.** `default-src 'self'`. No inline scripts, third-party scripts, fonts or analytics.

@@ -5,7 +5,7 @@
 //   - the web manifest icons, the sitemap entries and security.txt point at real pages
 //   - security.txt has not expired and will not expire within 30 days
 //   - every page carries a strict Content-Security-Policy and no inline script or style
-//   - vercel.json still sends the security headers on every route
+//   - vercel.json still sends the security headers on every route and names the region of the functions
 // Run with `node scripts/check-site.mjs`. An optional first argument names another checkout.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -127,6 +127,9 @@ if (!existsSync(vercel)) {
     else if (name === 'Strict-Transport-Security' && Number(match[1]) < 31536000) problems.push('vercel.json: Strict-Transport-Security is shorter than one year');
   }
   if (config.outputDirectory !== 'public') problems.push('vercel.json: outputDirectory must be public');
+  // Without this the functions run in Vercel's default region, wherever the database is. Every
+  // request asks the database several times, and the traders have about 30 seconds to sign.
+  if (!Array.isArray(config.regions) || config.regions.length !== 1) problems.push('vercel.json: regions must name the one region the database is in');
 }
 
 const manifest = join(site, 'site.webmanifest');

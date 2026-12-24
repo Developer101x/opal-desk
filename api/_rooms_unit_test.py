@@ -10,9 +10,11 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
+from datetime import datetime
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -637,6 +639,67 @@ def test_handler_answers_a_plain_request():
     reply, db = post(OFFERS)
     assert reply.status == 200 and json.loads(reply.body) == {"offers": [{"room": ROOM, "side": "Sell", "qty": "1", "coin": "tech"}]}
     assert not db.writes()
+
+
+def asked(db):
+    """The tables the statements of a request read or wrote, in order."""
+    return [re.search(r"(?:FROM|INTO|UPDATE) +(\w+)", sql).group(1) for sql, _ in db.log]
+
+
+def test_a_warm_service_asks_the_database_only_for_what_the_request_needs():
+    # Every statement is a round trip to the database, and a swap waits for several requests in a row.
+    # Which tables exist is looked up once per function instance, not on every request.
+    assert asked(post(OFFERS)[1]) == ["opal_service_flags", "opal_offers"]
+    token = "c" * 64
+    row = {"owner_hash": hashlib.sha256(token.encode()).hexdigest(), "terms": TERMS, "quote": "Q" * 40, "accepted": True,
+           "fresh": True, "declined": None, "revision": 1, "now": datetime.now(), "deadline": None, "expires": datetime.now()}
+    room = {"FROM opal_rooms": [row], "FROM opal_signers": [{"creator": "c" * 64, "trader": "t" * 64}]}
+    auth = {"Authorization": "Bearer " + token}
+    reply, db = post(json.dumps({"action": "read", "id": ROOM}).encode(), auth, db=Db(room))
+    assert reply.status == 200 and asked(db) == ["opal_rooms", "opal_signers", "opal_swap_parts", "opal_service_flags"]
+    reply, db = post(json.dumps({"action": "swap_read", "id": ROOM}).encode(), auth, "/api/rooms?flow=swap", Db(room))
+    assert reply.status == 200 and asked(db) == ["opal_rooms", "opal_signers", "opal_swap_parts"]
+
+
+def test_the_reference_price_does_not_wake_the_database():
+    # Every open room page asks for it once a minute. A database that sleeps when idle would never sleep.
+    def never(url, **options):
+        raise AssertionError("connected to the database")
+    price = {"price": "0.0001", "dex": "raydium"}
+    with patched(rooms, reference_price=lambda coin: dict(price, coin=coin)):
+        reply, _ = post(json.dumps({"action": "reference_price", "coin": "bopzop"}).encode(), connect=never)
+        assert reply.status == 200 and json.loads(reply.body) == dict(price, coin="bopzop")
+        reply, _ = post(json.dumps({"action": "reference_price"}).encode(), connect=never)
+        assert reply.status == 200 and json.loads(reply.body)["coin"] == "tech"
+    reply, _ = post(json.dumps({"action": "reference_price", "coin": "unknown"}).encode(), connect=never)
+    assert reply.status == 400 and json.loads(reply.body) == {"error": "Unknown coin."}
+
+
+def test_a_new_instance_looks_once_which_tables_exist():
+    columns = [{"name": name} for name in rooms.COLUMNS]
+    db = Db({"information_schema": columns})
+    with patched(rooms, MIGRATED=False):
+        rooms.migrate(db)
+        assert len(db.log) == 1 and not db.committed, "nothing is missing: one question, no change"
+        rooms.migrate(db)
+        assert len(db.log) == 1, "the answer is kept"
+    for missing in columns:
+        db = Db({"information_schema": [c for c in columns if c != missing]})
+        with patched(rooms, MIGRATED=False):
+            rooms.migrate(db)
+        text = " ".join(sql for sql, _ in db.log)
+        table, column = missing["name"].split(".")
+        assert re.search(r"CREATE TABLE IF NOT EXISTS %s\b" % table, text) and column in text, missing
+        assert db.committed == 1, "saved on its own, also when the request is refused further down"
+
+
+def test_an_unexpected_error_makes_the_next_request_look_at_the_tables_again():
+    def failing(url, **options):
+        raise RuntimeError("relation does not exist")
+    with patched(rooms, MIGRATED=True), contextlib.redirect_stdout(io.StringIO()):
+        with environ(DATABASE_URL="postgresql://not-used"), patched(rooms.psycopg, connect=failing):
+            assert drive(rooms.handler, "/api/rooms", {"Host": HOST}, OFFERS).status == 503
+        assert rooms.MIGRATED is False
 
 
 def test_handler_refuses_other_origins_before_touching_the_database():

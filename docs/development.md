@@ -83,6 +83,8 @@ CI compares this table and `.env.example` with what the functions read (`scripts
 
 `vercel.json` serves `public/` as static files and sends the security headers. Files in `api/` whose names do not start with an underscore become functions.
 
+It also names the region the functions run in (`regions`). Keep it the region of the database, which is Frankfurt (`fra1`) for Opal's own deployment. Every request opens a connection and asks the database a few times, and each question is a round trip. With the functions in Washington, Vercel's default, a request took about 1.5 seconds.
+
 ## Recording a swap
 
 `settlement/capture-walkthrough.mjs` records a full Devnet swap with two disposable test wallets and writes the images under `public/walkthrough/`. It needs Playwright, Chrome, Python with `solders`, and funded test wallets. `OPAL_PLAYWRIGHT` and `OPAL_PYTHON` name them when they are not on the default path.

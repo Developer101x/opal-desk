@@ -1,6 +1,7 @@
 {
   "framework": null,
   "outputDirectory": "public",
+  "regions": ["fra1"],
   "headers": [
     {
       "source": "/(.*)",
