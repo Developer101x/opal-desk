@@ -1,0 +1,48 @@
+# Every hour: does the deployed site answer what a visitor needs? If not, one issue is opened, and
+# closed again once everything answers. This is separate from ci.yml because it looks at the
+# deployment and not at the code of a pull request.
+name: Site watch
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: site-watch
+
+jobs:
+  site:
+    name: Live site
+    if: github.repository == 'Developer101x/opal-desk'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Ask the site
+        id: ask
+        run: |
+          code=0
+          node scripts/check-live-site.mjs > result.md || code=$?
+          cat result.md | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" -le 1 ]
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOWN: ${{ steps.ask.outputs.code }}
+          TITLE: "The live site does not work"
+        run: |
+          open=$(gh issue list --state open --limit 200 --json number,title |
+            jq -r --arg title "$TITLE" '[.[] | select(.title == $title)][0].number // empty')
+          if [ "$DOWN" = 1 ] && [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body-file result.md
+          elif [ "$DOWN" = 0 ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "$(cat result.md)"
+          fi

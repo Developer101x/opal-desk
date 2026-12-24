@@ -18,9 +18,18 @@ const signer=(name,action,input)=>execFileSync(python,[walletFile,name,action],{
 // folder instead of the deployment, to run a page that is not released yet.
 const unreleased=Object.fromEntries((process.env.OPAL_SERVE||'').split(',').filter(Boolean).map(file=>[file,new URL('../public/'+file,import.meta.url).pathname]));
 export const openBrowser=()=>chromium.launch({channel:'chrome',headless:true});
+// The pages ask until the end. A request that is still open then would end a passed test with an error,
+// and the text of that error holds the credential of the room.
+export async function closeBrowser(browser){
+ for(const context of browser.contexts())await context.unrouteAll({behavior:'ignoreErrors'});
+ await browser.close();
+}
 
-export async function openWallet(browser,name,{serve=unreleased,localRooms=process.env.OPAL_LOCAL_ROOMS}={}){
- const address=signer(name,'address');
+// OPAL_REVERSED=1 lets the two test wallets change sides, so the wallet that usually buys sells this time.
+const reversed=name=>process.env.OPAL_REVERSED?{seller:'buyer',buyer:'seller'}[name]:name;
+
+export async function openWallet(browser,name,{serve=unreleased,localRooms=process.env.OPAL_LOCAL_ROOMS,account=reversed(name)}={}){
+ const address=signer(account,'address');
  const context=await browser.newContext({permissions:['clipboard-read','clipboard-write'],...(process.env.OPAL_VIEWPORT?{viewport:{width:Number(process.env.OPAL_VIEWPORT.split('x')[0]),height:Number(process.env.OPAL_VIEWPORT.split('x')[1])},deviceScaleFactor:2}:{})});
  const stats={swapSignatures:0,ownSignatures:0,sends:[],dialogs:[]};
  for(const [file,path] of Object.entries(serve))
@@ -47,7 +56,7 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms=proce
  // Every request and wallet signature of this page with its start and length, for signingTimeline().
  const timeline=[],started=new Map(),done=(at,what)=>timeline.push({name,at,ms:Date.now()-at,what});
  const guard=frame=>{if(new URL(frame.url()).origin!==origin)throw Error('Wrong origin');};
- await context.exposeBinding('testSign',({frame},payload)=>{guard(frame);return Array.from(Buffer.from(signer(name,'sign',Buffer.from(payload)),'base64'));});
+ await context.exposeBinding('testSign',({frame},payload)=>{guard(frame);return Array.from(Buffer.from(signer(account,'sign',Buffer.from(payload)),'base64'));});
  await context.exposeBinding('signDevnetTx',({frame},payload)=>{
   guard(frame);
   const tx=getTransactionDecoder().decode(Uint8Array.from(payload));
@@ -55,7 +64,7 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms=proce
   const swap=Object.keys(tx.signatures).length===2,at=Date.now();
   if(swap&&stats.declineSwap)throw Error('User rejected the request.');
   stats[swap?'swapSignatures':'ownSignatures']++;
-  const sig=Buffer.from(signer(name,'sign',Buffer.from(tx.messageBytes)),'base64');
+  const sig=Buffer.from(signer(account,'sign',Buffer.from(tx.messageBytes)),'base64');
   done(at,swap?'wallet signs the swap':'wallet signs its own transaction');
   return Array.from(getTransactionEncoder().encode({...tx,signatures:{...tx.signatures,[address]:sig}}));
  });

@@ -4,7 +4,7 @@
 // However often a step is repeated, there must be one deposit per wallet and one swap in the end.
 // Usage: node resume-walkthrough.mjs
 import {getBase58Decoder,getTransactionDecoder} from '@solana/kit';
-import {agreePrice,openBrowser,openWallet,reconnect,reload,step,text} from './browser-resume-harness.mjs';
+import {agreePrice,closeBrowser,openBrowser,openWallet,reconnect,reload,step,text} from './browser-resume-harness.mjs';
 const qty=process.env.OPAL_QTY||'10',ask=process.env.OPAL_ASK||'0.002';
 const browser=await openBrowser();
 const seller=await openWallet(browser,'seller'),buyer=await openWallet(browser,'buyer');
@@ -67,4 +67,4 @@ try{
  check(result.value.every(status=>status&&!status.err&&status.confirmationStatus==='finalized'),'all '+all.length+' transactions are finalized on Devnet without an error');
 }catch(error){check(false,error.message);for(const w of [seller,buyer])say(w.name,'saw:',await text(w,'swapNext').catch(()=>''),'·',await text(w,'swapStatus').catch(()=>''),'·',await text(w,'error').catch(()=>''));}
 console.log(process.exitCode?'NOT PASSED':'ONE DEPOSIT EACH, ONE SWAP');
-await browser.close();
+await closeBrowser(browser);

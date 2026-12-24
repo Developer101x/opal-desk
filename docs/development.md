@@ -87,7 +87,7 @@ CI compares this table and `.env.example` with what the functions read (`scripts
 
 `settlement/capture-walkthrough.mjs` records a full Devnet swap with two disposable test wallets and writes the images under `public/walkthrough/`. It needs Playwright, Chrome, Python with `solders`, and funded test wallets. `OPAL_PLAYWRIGHT` and `OPAL_PYTHON` name them when they are not on the default path.
 
-To try a page that is not released yet against the deployed service, name its files: `OPAL_SERVE=desk.html,room.js,room.css,devnet-room.mjs`. They then come from this checkout.
+To try a page that is not released yet against the deployed service, name its files: `OPAL_SERVE=desk.html,room.js,room.css,devnet-room.mjs`. They then come from this checkout. With `OPAL_WITHDRAW=1` both sides also withdraw what they received, and with `OPAL_REVERSED=1` the two test wallets change sides.
 
 Two more scripts play what can go wrong, with the same two wallets:
 
@@ -114,7 +114,10 @@ A room service that is not released yet runs beside the deployed one: start `set
 | Room page in a browser | `npm run test:page`: two wallets go from an offer to the receipt against the local room service |
 | Mainnet lock, links and config | `scripts/check-mainnet-lock.mjs`, relative Markdown links, site links and assets (`scripts/check-site.mjs`), environment variables against `.env.example` and the table above (`scripts/check-env.py`), JSON files, page scripts, a scan for committed keys |
 
-`.github/workflows/devnet-watch.yml` runs once a day and needs the network, so it is not part of CI. See [After a verified swap](#after-a-verified-swap).
+Two more workflows need the network, so they are not part of CI. Each opens one issue when something is wrong and closes it again by itself:
+
+- `.github/workflows/devnet-watch.yml` runs once a day. See [After a verified swap](#after-a-verified-swap).
+- `.github/workflows/site-watch.yml` runs every hour. `node scripts/check-live-site.mjs` asks the deployed site for the room page, the settlement code, the network and the settled swaps, and reports what does not answer three times in a row.
 
 ## Releases
 
