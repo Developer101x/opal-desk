@@ -18,7 +18,8 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Fixed
 
-- The page itself used up about half of the time the seller has to sign: it asked the room, Solana and the wallet registry one after another, and some of it twice. It now asks everything at once, and opens the wallet only while at least 12 seconds are left.
+- The page itself used up about half of the time the seller has to sign: it asked the room, Solana and the wallet registry one after another, and some of it twice. It now asks everything at once, looks a fresh swap up directly on Solana instead of through the room service, and opens the wallet only while at least 12 seconds are left.
+- While a sent swap waited to become final, the seller's page still showed the countdown and the button to sign. It now shows the swap as submitted, and the receipt as soon as the swap is final.
 - The page promised the seller about a minute to sign after the buyer. Solana halved its block time during 2026, so it is about 30 seconds. The page, the room guide and the docs say so now.
 - When the time ran out and the buyer signed again, the seller's wallet could be asked up to 70 seconds later, when the new signature had expired as well. It is now asked once for every new signature, right away, and not at all when it would be too late to approve.
 - A deposit, registration or withdrawal that was approved too late says so and what to do, instead of showing a technical error.

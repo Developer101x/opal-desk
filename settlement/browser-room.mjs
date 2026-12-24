@@ -338,19 +338,29 @@ export async function connectRoom(ctx){
  // limits them per caller address, and both participants may share one address.
  const statuses=async(ids,history)=>ctx.history?ctx.history(ids)
    :(await client.solanaRpc.getSignatureStatuses(ids,history?{searchTransactionHistory:true}:undefined).send()).value;
+ // A draft that can still settle is less than a minute old. Any node answers for it from memory, in a
+ // tenth of the time the room service needs to search the history. The service lists a final swap, so
+ // it is told about one here.
+ const recent=async id=>{
+   try{
+     const [status]=(await client.solanaRpc.getSignatureStatuses([id]).send()).value;
+     if(status?.confirmationStatus==='finalized')ctx.history?.([id]).catch(()=>{});
+     return {status};
+   }catch(error){
+     return ctx.history?ctx.history([id]).then(([status])=>({status}),error=>({error})):{error};
+   }
+ };
  async function review(state){
    const list=drafts(state),current=list.at(-1);
    if(!current)return {};
-   // The time to sign runs while this page asks, so the questions go out together. A draft that can
-   // still settle is recent, so the recent status cache answers for it. The buyer opened this round
-   // only after checking that every earlier draft expired unsettled, and the payments can be spent
-   // once, so the earlier drafts are not asked again while time is short.
-   const {lifetime}=current.buyer,asked=gone.has(current.id)?null:statuses([current.id]).catch(error=>({error}));
+   // The time to sign runs while this page asks, so the questions go out together. The buyer opened
+   // this round only after checking that every earlier draft expired unsettled, and the payments can
+   // be spent once, so the earlier drafts are not asked again while time is short.
+   const {lifetime}=current.buyer,asked=gone.has(current.id)?{}:recent(current.id);
    const [dead,now]=await Promise.all([lapsed(lifetime),height('confirmed')]);
    if(!dead){
-     const recent=await asked||[];
-     if(recent.error)throw recent.error;
-     const [status]=recent;
+     const {status,error}=await asked;
+     if(error)throw error;
      if(status)current.status=status;
      return {landed:status?current:undefined,current,dead:false,now};
    }
@@ -418,11 +428,12 @@ export async function connectRoom(ctx){
      insist(now<=BigInt(lifetime.lastValidBlockHeight),'The swap signature has just expired. Checking that nothing settled. Check again in a few seconds.');
      const sim=await rpc.simulateTransaction(b64,{encoding:'base64',sigVerify:true}).send();insist(!sim.value.err,net.short+' simulation rejected the swap');
      insist(await rpc.sendTransaction(b64,{encoding:'base64'}).send()===sig,'Unexpected transaction signature');
+     ctx.progress('Submitted · '+sig+' · Waiting until it is final…','submitted');
    }
    for(let i=0;i<48;i++){
      const [status]=await statuses([sig],i%8===0);
      insist(!status?.err,net.short+' rejected the transaction');if(status?.confirmationStatus==='finalized'){
-       receipt=sig;ctx.progress('Finalized · '+sig+' · Syncing private balance…');
+       receipt=sig;ctx.progress('Finalized · '+sig+' · Syncing private balance…','finalized',sig);
        for(let attempt=0;;attempt++){try{return 'Finalized · '+sig+' · Private balance: '+await balance(status.slot);}
          catch(error){if(attempt>=4)return 'Finalized · '+sig+' · The swap is final. Your private balance is still syncing and will appear here shortly.';await new Promise(r=>setTimeout(r,1500));}}}
      if(!status&&i%8===7)insist(!await lapsed(lifetime),isSeller?expiredSeller:expiredBuyer);

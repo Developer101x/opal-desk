@@ -27,6 +27,7 @@ export async function connectRoom(ctx) {
     stand.ran.push(name);
     stand.log.push(name);
     if (stand.declined === name) throw Error('The wallet declined.');
+    if (stand.during?.[name]) await stand.during[name](ctx);
     if (next) stand.next = next;
     return name + ' ran';
   };
@@ -320,6 +321,29 @@ describe('room page', { concurrency: 3 }, () => {
     // Nothing is left to sign: the countdown goes away.
     await report(seller, { stage: 'submitted', step: 'settle', text: 'Submitted.' });
     await seller.page.locator('#signingWindow').waitFor({ state: 'hidden' });
+  });
+
+  test('a swap shows as sent and as final while the page is still busy with it', async t => {
+    const { seller } = await agreed(t), signature = '5'.repeat(88);
+    await seller.page.evaluate(signature => {
+      // Sending, waiting for finality and reading the private balance are one step, which stays open here.
+      window.standIn.during = { settle: ({ progress }) => new Promise(() => {
+        window.standIn.sent = () => progress('Submitted.', 'submitted');
+        window.standIn.final = () => progress('Finalized. Syncing private balance.', 'finalized', signature);
+      }) };
+    }, signature);
+    await report(seller, { stage: 'seller', step: 'authorize', text: 'The SOL buyer signed. Sign the same swap now.', draft: 'one', secondsLeft: 30 });
+    await seller.page.waitForFunction(() => window.standIn.sent);
+    await sees(seller, 'signingWindow', 'seconds left');
+
+    await seller.page.evaluate(() => window.standIn.sent());
+    assert.deepEqual((await stages(seller)).on, ['Submitted']);
+    for (const id of ['signingWindow', 'advance', 'stop']) assert.equal(await seller.page.locator('#' + id).isVisible(), false, id + ' is gone');
+
+    await seller.page.evaluate(() => window.standIn.final());
+    await sees(seller, 'receipt', 'Swap finalized on Devnet');
+    await sees(seller, 'receiptRows', signature);
+    assert.deepEqual((await stages(seller)).on, []);
   });
 
   test('either side can stop a swap that has not settled, and the other side learns it', async t => {
