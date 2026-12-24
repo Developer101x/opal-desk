@@ -618,7 +618,7 @@ async function bind() {
   session=await module.connectRoom({roomId:id,roomCredential:token,progress:(msg,stage,signature)=>{
     byId('swapStatus').textContent=msg;
     // Sending the swap and waiting until it is final is one long step, and no check runs meanwhile.
-    if(stage){setWindow(stage);paintStage(stage);show('advance',false);}
+    if(stage){setWindow(stage);paintStage(stage);show('advance',false);byId('swapNext').textContent='';}
     if(stage==='finalized')showReceipt(signature);
   },provider,role,ownerSells:terms.side==='Sell',network:NET.name,decimals:A.ASSETS.TECH.decimals,mint:mintOf(coin),symbol:nameOf(coin),quantity:A.format(terms.units,'TECH'),payment:A.format(offer.lamports,'SOL'),wallets:()=>Array.from(standardWallets),// Asked in the page, not with a browser dialog: a dialog blocks the wallet and cannot be read by assistive tools reliably.
     confirm:(text,label,keep)=>new Promise(resolve=>{

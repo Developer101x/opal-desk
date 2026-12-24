@@ -371,6 +371,7 @@ describe('room page', { concurrency: 3 }, () => {
     await seller.page.evaluate(() => window.standIn.sent());
     assert.deepEqual((await stages(seller)).on, ['Submitted']);
     for (const id of ['signingWindow', 'advance', 'stop']) assert.equal(await seller.page.locator('#' + id).isVisible(), false, id + ' is gone');
+    assert.equal(await seller.page.locator('#swapNext').textContent(), '', 'the page no longer asks for a signature');
 
     await seller.page.evaluate(() => window.standIn.final());
     await sees(seller, 'receipt', 'Swap finalized on Devnet');

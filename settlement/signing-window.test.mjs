@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signingWindow } from './signing-window.mjs';
+import { expiry, signingWindow } from './signing-window.mjs';
 
 test('before the pace is known, the window assumes Solana’s target of 0.2 seconds a block', () => {
   const window = signingWindow();
@@ -39,4 +39,17 @@ test('an expired window has nothing left, and never a negative time', () => {
   const window = signingWindow();
   assert.equal(window.secondsLeft(1000n, 1000n, 0), 0);
   assert.equal(window.secondsLeft(1000n, 1200n, 0), 0);
+});
+
+test('a signature that can still settle costs one question to Solana, not two', async () => {
+  const asked = [], height = confirmed => async commitment => { asked.push(commitment); return commitment === 'confirmed' ? confirmed : confirmed - 32n; };
+  assert.deepEqual(await expiry(1150, height(1150n)), { now: 1150n, dead: false });
+  assert.deepEqual(asked, ['confirmed']);
+});
+
+test('a signature is expired only when a final block is past its end', async () => {
+  const height = (confirmed, finalized) => async commitment => commitment === 'confirmed' ? confirmed : finalized;
+  assert.deepEqual(await expiry(1150, height(1151n, 1120n)), { now: 1151n, dead: false });
+  assert.deepEqual(await expiry(1150, height(1182n, 1150n)), { now: 1182n, dead: false });
+  assert.deepEqual(await expiry(1150, height(1183n, 1151n)), { now: 1183n, dead: true });
 });
