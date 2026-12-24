@@ -12,6 +12,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
 - Either side can stop a swap that has not been signed: “Cancel and take my deposit back” ends it for both and withdraws the deposit to the public wallet. The other side sees it and gets the same button for its own deposit.
 - The offer form shows the coin, its mint and the network before your wallet is asked for the first time, as the room already did for the buyer.
+- `settlement/resume-walkthrough.mjs` interrupts a Devnet swap at every step with two test wallets and checks that each wallet deposits once and the swap settles once. It passed on 24 December.
 - A countdown shows both traders how long a signed swap can still settle. Its pace is measured from Solana's blocks.
 - A browser test takes two wallets through the room page, from the invitation to the receipt, on a desktop and a phone screen. It also checks that the service never receives the key, the price or the size of a private room. CI runs it on every change.
 - `settlement/local-site.mjs` serves the page and the room service on one local address, with the security headers of the deployment.

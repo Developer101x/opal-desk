@@ -74,10 +74,10 @@ The service also sees wallet addresses, timing and whether an accepted swap was 
 
 - The page limits an offer to what the wallet holds. The service does not check this yet.
 - The seller has about 30 seconds to sign after the buyer. The page counts them down. If the time passes, nothing moves and the buyer signs again.
-- Resuming a swap after a reload is not reliable yet. It is the next piece of work.
-- A room closes after 24 hours. A deposit left in it stays in the wallet's private balance and can be used or taken back from its next room.
+- Resuming a swap after a reload has passed on Devnet with two automated test wallets. It has not been repeated with Phantom or Solflare yet.
+- A room closes after 24 hours. A deposit left in it stays in the wallet's private balance and can be used or taken back from its next accepted room for the same coin.
 - Prices for real coins are only a reference, read from DexScreener.
-- Tested with Phantom on desktop and mobile. Solflare is untested. Withdrawals have run with the automated test adapter only.
+- Tested with Phantom on desktop and mobile. Solflare is untested. Withdrawals of tokens and SOL have run with automated test wallets only.
 
 ## Mainnet
 

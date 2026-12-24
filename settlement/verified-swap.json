@@ -1,6 +1,6 @@
 {
-  "signature": "4Eb7QcJ8cM8NKxjh8wZyNQFc3am3BBPXznLcyZhE8tDAqXr6AM4quyamUUJ3qH2mx2XdQ5rnrHyv9K9fcqigfZTe",
-  "slot": 536587659,
+  "signature": "reuS9Qv2TvnbCYeTuNw9FmPx9WctBf1nsxjkLxRM8K8NsAgGPdDRYrQRKua8BsEPZPU7s8RtECsWJuJDcBPC1Xb",
+  "slot": 536603217,
   "date": "2026-12-24",
   "packages": {
     "@heliuslabs/spr": "0.10.0-alpha",

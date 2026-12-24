@@ -139,7 +139,9 @@ The operator has paused new trading. Rooms stay readable. See the [incident runb
 
 ## After a reload
 
-Reloading in the middle of a swap does not lose funds, but the page and the room can show different progress afterwards. Resuming an interrupted swap in the same room is not reliable yet and is the next piece of work ([readiness checklist](mainnet/READINESS.md)). If a room looks stuck after a reload, open a new room with the same person. What you deposited stays in your private balance and can pay for that swap.
+You can reload at any step, or close the page and open the same link again. Press the main button to connect your wallet, and the room continues where it was. A deposit that was already sent is found again and not made twice. If the time to sign ran out meanwhile, the buyer signs again.
+
+If a room still looks stuck, stop the swap as described below, or open a new room with the same person. What you deposited stays in your private balance and can pay for that swap.
 
 ## A swap that does not happen
 
