@@ -125,7 +125,7 @@ Anybody can take test tokens in the quote room, so nobody has to ask us for some
 Two more workflows need the network, so they are not part of CI. Each opens one issue when something is wrong and closes it again by itself:
 
 - `.github/workflows/devnet-watch.yml` runs once a day. See [After a verified swap](#after-a-verified-swap).
-- `.github/workflows/site-watch.yml` runs every hour. `node scripts/check-live-site.mjs` asks the deployed site for the room page, the settlement code, the network and the settled swaps, and reports what does not answer three times in a row.
+- `.github/workflows/site-watch.yml` runs every hour. `node scripts/check-live-site.mjs` asks the deployed site for the room page, the settlement code, the network and the settled swaps, and reports what does not answer, or a room service that takes longer than a second, three times in a row.
 
 ## Releases
 

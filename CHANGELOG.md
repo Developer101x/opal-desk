@@ -18,7 +18,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - A countdown shows both traders how long a signed swap can still settle. Its pace is measured from Solana's blocks.
 - A browser test takes two wallets through the room page, from the invitation to the receipt, on a desktop and a phone screen. It also checks that the service never receives the key, the price or the size of a private room. CI runs it on every change.
 - `settlement/local-site.mjs` serves the page and the room service on one local address, with the security headers of the deployment.
-- An hourly check asks the live site for the room page, the settlement code, the network and the room service, and opens an issue when one of them does not answer.
+- An hourly check asks the live site for the room page, the settlement code, the network and the room service, and opens an issue when one of them does not answer or the room service takes longer than a second.
 - A daily check compares the privacy program on Devnet with the last verified two-wallet swap and opens an issue when the program was updated since. The test suite refuses a privacy SDK version that no verified swap has used.
 
 ### Fixed
