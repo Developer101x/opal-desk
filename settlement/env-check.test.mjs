@@ -68,7 +68,7 @@ test('the mainnet variables stay out of .env.example and are described under doc
 
 test('.env.example carries no key, no database address and no risky default', () => {
   fails({ '.env.example': good['.env.example'].replace('HELIUS_DEVNET_API_KEY=', 'HELIUS_DEVNET_API_KEY=abc123') }, /HELIUS_DEVNET_API_KEY has a value in \.env\.example/);
-  fails({ '.env.example': good['.env.example'].replace('DATABASE_URL=', 'DATABASE_URL=postgresql://u:p@host/db') }, /DATABASE_URL has a value in \.env\.example/);
+  fails({ '.env.example': good['.env.example'].replace('DATABASE_URL=', 'DATABASE_URL=postgresql://localhost/opal') }, /DATABASE_URL has a value in \.env\.example/);
   fails({ '.env.example': good['.env.example'].replace('# OPAL_NETWORK=devnet', 'OPAL_NETWORK=mainnet') }, /OPAL_NETWORK in \.env\.example must be devnet or empty/);
   fails({ '.env.example': good['.env.example'].replace('# OPAL_PAUSE=', 'OPAL_PAUSE=1') }, /OPAL_PAUSE must not be switched on/);
 });
