@@ -16,6 +16,10 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - `settlement/local-site.mjs` serves the page and the room service on one local address, with the security headers of the deployment.
 - A daily check compares the privacy program on Devnet with the last verified two-wallet swap and opens an issue when the program was updated since. The test suite refuses a privacy SDK version that no verified swap has used.
 
+### Changed
+
+- The privacy SDK is now `@heliuslabs/spr` 0.10.1-alpha and Solana Kit 8.7.0. Nothing changes for a swap: the new SDK release corrects a part of Privacy Rings that Opal does not use.
+
 ### Fixed
 
 - “Withdraw to my wallet” failed for tokens, so a buyer could not move a received token out of the private balance. SOL was not affected and nothing was lost. The page compared the target of the withdrawal with the wallet address, but a token goes to the wallet's token account. The check now names the exact account for each coin.

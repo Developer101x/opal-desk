@@ -9,7 +9,7 @@
     "record:devnet": "node capture-walkthrough.mjs"
   },
   "dependencies": {
-    "@heliuslabs/spr": "0.10.0-alpha",
-    "@solana/kit": "8.3.0"
+    "@heliuslabs/spr": "0.10.1-alpha",
+    "@solana/kit": "8.7.0"
   }
 }
