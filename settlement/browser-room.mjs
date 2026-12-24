@@ -169,6 +169,7 @@ async function openSession(ctx){
      if(status?.err){forget(label);throw Error(label+' failed · '+signature);}
      if(['confirmed','finalized'].includes(status?.confirmationStatus)){
        if(label==='Deposit'){remember('DepositSlot',{slot:BigInt(status.slot)});await balance(status.slot);}
+       if(label==='Withdrawal')changedSlot=status.slot;
        forget(label);return label+' confirmed · '+signature;
      }
      if(!status&&i%8===0&&await lapsed(entry)){forget(label);throw Error(label+' expired before '+net.short+' accepted it. No funds moved. Start it again.');}
@@ -242,10 +243,11 @@ async function openSession(ctx){
    const tx=await buildWithdrawalTransaction({client,wallet,keys,feePayer:me,recipient:me,asset:out,amount,approve:approveWithdrawal({owner:me,asset:out,amount})});
    return submitOwn(tx,'Withdrawal');
  }
- let local,settledSlot;
- // Reads the private balance again. Until the privacy indexer has reached the block of this room's
- // swap, it still knows the balance from before, so that block is asked for once there is one.
- const sync=(slot=settledSlot)=>syncWallet({wallet,keys,client,config:slot?{requireSlot:BigInt(slot)}:{}});
+ let local,changedSlot;
+ // Reads the private balance again. The privacy indexer follows the chain by some seconds, and until
+ // then it knows the balance from before. So once this room's swap or a withdrawal has changed it,
+ // the answer has to include that block.
+ const sync=(slot=changedSlot)=>syncWallet({wallet,keys,client,config:slot?{requireSlot:BigInt(slot)}:{}});
  async function balance(slot){
    await sync(slot);
    const list=getPrivateTokenBalances(wallet),amount=a=>list.find(x=>x.mint===a)?.amount||0n;
@@ -437,7 +439,7 @@ async function openSession(ctx){
      const [status]=await statuses([sig],i%8===0);
      insist(!status?.err,net.short+' rejected the transaction');if(status?.confirmationStatus==='finalized'){
        // The page reads the private balance next. That can take a minute, and nothing waits for it.
-       settledSlot=status.slot;ctx.progress('Finalized · '+sig,'finalized',sig);return 'Finalized · '+sig;
+       changedSlot=status.slot;ctx.progress('Finalized · '+sig,'finalized',sig);return 'Finalized · '+sig;
      }
      if(!status&&i%8===7)insist(!await lapsed(lifetime),isSeller?expiredSeller:expiredBuyer);
      await new Promise(resolve=>setTimeout(resolve,1500));
@@ -451,7 +453,7 @@ async function openSession(ctx){
    const {landed,current,dead,now}=seen;
    if(landed?.status.err)return {stage:'rejected',signature:landed.id,text:net.short+' rejected this room’s swap. Nothing was exchanged. Open a new room to trade.'};
    if(landed){
-     const final=landed.status.confirmationStatus==='finalized';if(final)settledSlot=landed.status.slot;
+     const final=landed.status.confirmationStatus==='finalized';if(final)changedSlot??=landed.status.slot;
      return {step:'settle',done:final,stage:final?'finalized':'submitted',signature:landed.id,text:'This room’s swap is '+(final?'finalized':'submitted')+' on '+net.short+'. Confirm to verify it and show your private balance.'};
    }
    if(cancelled(state)&&!committed(seen))return {stage:'cancelled',text:(part(state,role,'cancel')?'You cancelled this swap.':'The other wallet cancelled this swap.')+' Nothing was exchanged.'};

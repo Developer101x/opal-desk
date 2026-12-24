@@ -85,3 +85,15 @@ test('right after a swap, a withdrawal waits until the indexer has that swap', a
   await assert.rejects(session.withdraw(), /^Error: Your private Test-SOL balance is empty/);
   assert.deepEqual(reached, [120], 'the indexer was asked until it had the swap');
 });
+
+test('after a withdrawal, the balance is read again once the indexer has it', async t => {
+  // This browser had sent a withdrawal before a reload, so the session only waits until it is confirmed.
+  const pending = JSON.stringify({ signature: '4'.repeat(88), wire: 'AA==', lastValidBlockHeight: { int: '95' } });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: { setItem() {}, removeItem() {},
+    getItem: key => key.endsWith(':Withdrawal') ? pending : null } });
+  t.after(() => { delete globalThis.localStorage; });
+  const { session, reached } = await connected(t, { final: 120, reached: [100, 100, 100, 120] });
+  assert.equal(await session.withdraw(), 'Withdrawal confirmed · ' + '4'.repeat(88));
+  await session.balance();
+  assert.deepEqual(reached, [120], 'the indexer was asked until it had the withdrawal');
+});

@@ -356,7 +356,7 @@ function paint(){
   let outcome,detail,tone='wait';
   if(cancelled()){
     outcome='Swap cancelled.';tone='stop';
-    detail='Nothing was exchanged. '+(returned()?'Your deposit is back in your public wallet.':'If you deposited for it, you can take that back below.')+' To trade, open a new room.';
+    detail='Nothing was exchanged. '+(did('returned')?'Your deposit is back in your public wallet.':'If you deposited for it, you can take that back below.')+' To trade, open a new room.';
   }else if(latest.accepted){
     outcome='Offer accepted.';tone='good';
     detail='Agreed: '+total+' in total for '+block+' ('+unit+'). The terms are locked. No payment has moved yet. Next: settle below.';
@@ -394,7 +394,7 @@ function paint(){
   show('decision',deciding);show('decisionHint',deciding);
   byId('accept').textContent=sells?'Accept offer and set up my payment':'Accept ask and set up my payment';
   show('inviteBox',owner&&!!inviteToken&&!latest.accepted);
-  show('settlement',!!latest.accepted);
+  show('settlement',!!latest.accepted&&!(cancelled()&&did('returned')&&!session));
   if(latest.accepted){
     const pay=sol(offer.lamports).replace(' SOL',' '+NET.sol);
     byId('delivery').textContent=cancelled()?'':'You send '+(sells?block:pay)+' and receive '+(sells?pay:block)+'.';
@@ -502,11 +502,12 @@ let swapStage='';  // what the connected settlement session says; empty before a
 // One side ended the accepted swap. The session reads that from the room itself. Before a wallet is
 // connected the room service says it, so nobody starts paying into a cancelled swap.
 const cancelled=()=>swapStage?swapStage==='cancelled':!!latest?.cancelled&&settleAt<5;
-// This browser took the deposit of a cancelled swap back, so nothing is left to do in the room.
-const returnedKey=()=>'opal-returned:'+id;
-const returned=()=>{try{return !!localStorage.getItem(returnedKey());}catch{return false;}};
+// What this browser took out of the room already: the deposit of a cancelled swap ('returned') or what
+// a swap brought ('withdrawn'). Nothing is left to do then, and the page says so.
+const did=what=>{try{return !!localStorage.getItem('opal-'+what+':'+id);}catch{return false;}};
+const noted=(what,said)=>{if(said.startsWith('Withdrawal confirmed'))try{localStorage.setItem('opal-'+what+':'+id,'1');}catch{}};
 function paintStop(){
-  const over=cancelled(),back=over&&returned();
+  const over=cancelled(),back=over&&did('returned');
   show('stop',back?!!byId('cancelStatus').textContent:over||!!session&&!!swapStage&&!['submitted','finalized'].includes(swapStage));
   byId('stopTitle').textContent=back?'Your deposit is back':over?'Take my deposit back':'Stop this swap';
   show('cancelSwap',!back);show('stopHint',!back);
@@ -553,7 +554,8 @@ function showReceipt(signature){
   const mine=sells?held.privateSol:held.privateTech;
   rows('receiptRows',[['Swap signature',link('https://solscan.io/tx/'+signature+NET.cluster,signature),'The same signature for both sides. Opens Solscan on '+NET.short+'.'],
     ['Your private balance',mine===null?'Not checked yet':(sells?sol(held.privateSol):tech(held.privateTech)),mine===null?'Connect your settlement wallet to read it. Only you can see it.':'Visible only to you.']]);
-  byId('receiptNote').textContent='This swap is final. If your private balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again. Withdraw before this room closes on '+new Date(latest.expires).toLocaleString()+'. After that you need another accepted room to withdraw.';
+  const out=did('withdrawn');show('withdraw',!out);show('withdrawTip',!out);
+  byId('receiptNote').textContent=out?'This swap is final, and what you received is in your public wallet.':'This swap is final. If your private balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again. Withdraw before this room closes on '+new Date(latest.expires).toLocaleString()+'. After that you need another accepted room to withdraw.';
   show('receipt',true);show('advance',false);show('advanceHint',false);paintStage('finalized');
 }
 byId('networkCheck').onclick = () => perform(async () => {
@@ -588,6 +590,7 @@ byId('withdraw').onclick=async()=>{
     if(!session)await bind();
     note.textContent='Reading your private balance. Right after a swap this can take up to a minute. Then confirm the amount on this page and approve one transaction in your wallet.';
     try{note.textContent=await session.withdraw();}catch(error){note.textContent='';throw error;}
+    noted('withdrawn',note.textContent);showReceipt();
   });
   readPublic();readPrivate().then(()=>showReceipt());
 };
@@ -598,7 +601,7 @@ byId('cancelSwap').onclick=async()=>{
     if(!session)await bind();
     note.textContent='Reading your private balance. Confirm the amount on this page, then approve the withdrawal in your wallet.';
     try{note.textContent=await session.cancel();}catch(error){note.textContent='';throw error;}
-    if(note.textContent.startsWith('Withdrawal confirmed')){try{localStorage.setItem(returnedKey(),'1');}catch{}paint();}
+    noted('returned',note.textContent);paint();
   });
   guide?.after();
 };
