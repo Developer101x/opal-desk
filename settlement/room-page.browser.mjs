@@ -306,6 +306,18 @@ describe('room page', { concurrency: 3 }, () => {
     await sees(seller, 'outcome', 'Buyer offers 0.01 SOL for your 250 Test-TECH v3.');
   });
 
+  test('a wallet with too little Devnet SOL reads where to get it for free', async t => {
+    const seller = await person(t, 'seller'), buyer = await person(t, 'buyer', { viewport: PHONE, tech: 0, sol: 5_000_000 });
+    await openRoom(seller, { qty: '10', ask: '0.002' });
+    assert.equal(await seller.page.locator('#faucet').isVisible(), false, 'this wallet has enough');
+    await buyer.page.goto(await invitationFrom(seller));
+    await connect(buyer);
+    await sees(buyer, 'faucet', 'Devnet SOL is free: faucet.solana.com sends it to your address.');
+    assert.equal(await buyer.page.locator('#faucet a').getAttribute('href'), 'https://faucet.solana.com');
+    await buyer.page.fill('#bid', '0.002');
+    await sees(buyer, 'funding', 'You are 0.007 SOL short. You can still send the offer and add Devnet SOL before settlement.');
+  });
+
   test('without motion the start page shows the whole example at once', async t => {
     const reader = await person(t, 'reader');
     await reader.page.emulateMedia({ reducedMotion: 'reduce' });

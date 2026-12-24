@@ -40,6 +40,16 @@ A holder offers a fixed amount of a coin for one total in SOL. One buyer answers
 | Report a vulnerability | [`SECURITY.md`](SECURITY.md) |
 | Change the code | [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`AGENTS.md`](AGENTS.md) for coding assistants |
 
+## Try it
+
+It runs on Solana Devnet, so it costs nothing.
+
+1. Set your wallet to Devnet. In Phantom: *Settings*, *Developer Settings*, *Testnet Mode*.
+2. Get free Devnet SOL from [faucet.solana.com](https://faucet.solana.com). About 0.01 SOL covers the fees, and a buyer also needs the price.
+3. Buy first: take an open offer on the [offer board](https://opal-desk-preview.vercel.app/#/blocks), or ask someone who holds a test token for an invitation. What you bought you can sell in a [room](https://opal-desk-preview.vercel.app/desk.html) of your own.
+
+A swap needs two people at the same time, or two wallets in two browsers. From the first signature on, the other side has about 30 seconds to sign.
+
 ## How a swap works
 
 1. The seller picks a coin, a quantity up to the wallet's holding and an asking total in SOL. The wallet signs a message. No funds move.

@@ -194,6 +194,7 @@ function selling(){
 }
 function paintWallet(){
   show('walletOff',!wallet);show('walletOn',!!wallet);
+  show('faucet',NET.test&&!!wallet&&held.sol!==null&&held.sol<FEE_RESERVE);
   byId('walletTitle').textContent=wallet?'Your wallet':'Wallet';
   if(wallet){
     const sells=selling(),unread=held.error||'Reading…';
@@ -813,6 +814,7 @@ async function restoreWallet(){
     if(name===remembered)return connect(name,provider,true).catch(()=>{});
   }
 }
+if(NET.test)byId('faucet').append('Devnet SOL is free: ',link('https://faucet.solana.com','faucet.solana.com'),' sends it to your address.');
 useCoin(coin);paintWallet();restoreWallet();loadReference();setInterval(loadReference,30000);
 // Wallet extensions may inject after the page script runs.
 addEventListener('load',()=>{restoreWallet();setTimeout(restoreWallet,800);});
