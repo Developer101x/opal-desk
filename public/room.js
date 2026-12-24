@@ -40,8 +40,8 @@ const RPC = NET.rpc;
 // Public SOL to keep for network fees and the one-time private registration. An estimate, not a quote.
 const FEE_RESERVE = 10000000n;
 // The faucet of a Devnet test token gives this much at a time (settlement/open-test-faucets.mjs).
-// Taking it opens a token account, which costs 0.00076 SOL.
-const FREE_TOKENS = 1000000000n, TAKING_COSTS = 1000000n;
+// Taking it opens a token account for 0.00076 SOL, and Solana wants 0.00033 SOL to stay in the wallet.
+const FREE_TOKENS = 1000000000n, TAKING_NEEDS = 2000000n;
 const byId = id => document.getElementById(id);
 const show = (id, on) => { byId(id).hidden = !on; };
 const ascii = new TextEncoder();
@@ -297,7 +297,7 @@ function intent(){
   const known=wallet&&held.tech!==null,over=known&&qty.units&&qty.units>held.tech;
   byId('holding').textContent=!mintOf(coin)?'':!wallet?'Connect your wallet to see how much '+nameOf(coin)+' you can offer.':!known?'':'This wallet holds '+tech(held.tech)+' in public. That is the most it can offer'+(held.tech===0n?', so it can only buy by answering an offer, unless it holds '+coin.symbol+' in its private Opal balance.':'.');
   // Whoever holds no test token can take some. That costs a fee, so the wallet needs Devnet SOL first.
-  const free=NET.test&&!!coin.faucet&&known&&held.tech===0n&&held.sol>=TAKING_COSTS;
+  const free=NET.test&&!!coin.faucet&&known&&held.tech===0n&&held.sol>=TAKING_NEEDS;
   show('freeTokens',free);
   if(free)byId('takeTokens').textContent='Get '+A.grouped(A.format(FREE_TOKENS,'TECH'))+' free '+nameOf(coin);
   show('privateHeldBox',!!over);
