@@ -22,7 +22,10 @@ export function explained(error) {
     return Error('Solana did not accept this step (error ' + solana(error) + '). Try it again in a few seconds, nothing is sent twice.', { cause: error });
   if (!/^[A-Z]+(_[A-Z0-9]+)+$/.test(error?.message || '')) return error;
   const said = [];
-  for (let at = error; at?.message && said.length < 6; at = at.cause)
+  for (let at = error; at?.message && said.length < 6; at = at.cause) {
+    if (at.message === 'CLIENT_INDEXER_NOT_CAUGHT_UP')
+      return Error('The privacy service has not caught up with your last transaction yet. Nothing is lost. Try again in a minute.', { cause: error });
     said.push(at.name === 'SolanaError' ? 'Solana error ' + solana(at) : String(at.message).slice(0, 200) + (at.details ? ' ' + JSON.stringify(at.details) : ''));
+  }
   return Error('This step did not finish. Try it again, nothing is sent twice. The privacy SDK says: ' + said.join(' · '), { cause: error });
 }

@@ -89,7 +89,9 @@ The reference price comes from a public market feed and is only a guide. The roo
 
 > Private balance is still syncing. Nothing is lost. Read balances again in a moment.
 
-The privacy service has not caught up with your last transaction yet. Wait a little and read the balances again. Do not deposit again.
+> The privacy service has not caught up with your last transaction yet. Nothing is lost. Try again in a minute.
+
+The privacy service follows Solana by some seconds, sometimes by a minute or more. Wait a little and read the balances again, or press the same button again. Do not deposit again.
 
 > A transaction is valid for about 30 seconds after your wallet shows it. Start it again and approve it in that time.
 

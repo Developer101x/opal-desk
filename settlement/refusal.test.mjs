@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ClientError } from '@heliuslabs/spr/client';
 import { WalletError } from '@heliuslabs/spr/wallet';
 import { SolanaError, SOLANA_ERROR__JSON_RPC__INTERNAL_ERROR, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR } from '@solana/kit';
 import { explained, refusal } from './refusal.mjs';
@@ -31,6 +32,12 @@ test('a step that failed inside the privacy SDK shows the reason, not only a cod
   assert.equal(explained(error).message, 'This step did not finish. Try it again, nothing is sent twice. The privacy SDK says: WALLET_BUILD_WITHDRAWAL · WALLET_CREATE_TRANSFER · WALLET_INSUFFICIENT_BALANCE {"requested":"5","available":"0"}');
   assert.equal(explained(error).cause, error);
   assert.match(explained(new WalletError('WALLET_BUILD_WITHDRAWAL', { cause: Error('Withdrawal changed') })).message, /says: WALLET_BUILD_WITHDRAWAL · Withdrawal changed$/);
+});
+
+test('a privacy service that is behind Solana is told as waiting, not as a failure', () => {
+  const behind = new ClientError('CLIENT_INDEXER_NOT_CAUGHT_UP', { details: { target: '120', latest: '100', attempts: 11 } });
+  assert.equal(explained(new WalletError('WALLET_SYNC', { cause: behind })).message,
+    'The privacy service has not caught up with your last transaction yet. Nothing is lost. Try again in a minute.');
 });
 
 test('an error of Solana Kit does not tell the person to run a command', () => {
