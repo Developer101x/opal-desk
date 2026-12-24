@@ -280,6 +280,14 @@ describe('room page', { concurrency: 3 }, () => {
     await sees(seller, 'outcome', 'Buyer offers 0.01 SOL for your 250 Test-TECH v3.');
   });
 
+  test('without motion the start page shows the whole example at once', async t => {
+    const reader = await person(t, 'reader');
+    await reader.page.emulateMedia({ reducedMotion: 'reduce' });
+    await reader.page.goto(site.origin + '/');
+    const faint = await reader.page.locator('#fragment dl div').evaluateAll(rows => rows.filter(row => getComputedStyle(row).opacity < 1).map(row => row.textContent));
+    assert.deepEqual(faint, []);
+  });
+
   test('a link that is cut off or belongs to a closed room says so', async t => {
     const visitor = await person(t, 'visitor');
     await visitor.page.goto(site.origin + '/desk.html#' + 'a'.repeat(32) + '.' + 'b'.repeat(64));

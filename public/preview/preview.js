@@ -138,7 +138,7 @@ const views = {
     <div class="actions"><a class="btn dark" href="#/how">See how a swap works</a><a class="btn quiet" href="/desk.html">Open a room</a></div></div>`,
 
   projects: () => simple('Projects', 'Projects on the desk', 'Coins from tech.fun that the Devnet room can trade as test tokens. A name here does not indicate a partnership or an endorsement.',
-    `<div class="tiles four">${projects.map(([name, symbol, file]) => `<a class="tile project" href="#/blocks"><img src="/projects/${file}.png" width="56" height="56" alt=""><h3>${name}</h3><p class="eyebrow">${symbol} · Test token on Devnet</p><span class="go">See blocks</span></a>`).join('')}</div>
+    `<div class="tiles four">${projects.map(([name, symbol, file]) => `<a class="tile project" href="#/blocks"><img src="/projects/${file}.png" width="56" height="56" alt=""><h3 aria-level="2">${name}</h3><p class="eyebrow">${symbol} · Test token on Devnet</p><span class="go">See blocks</span></a>`).join('')}</div>
      <p class="note">The room uses Devnet stand-ins for these coins, not the coins themselves. Their mint addresses are in the <a href="#/docs/security">security basics</a>. An Opal token is coming soon. No contract address exists yet, so any address offered to you today is not ours.</p>`),
 
   launch: () => simple('Launch', 'Launch Studio is run by tech.fun', 'Opal links to the official studio. Submission, voting and wallet signing happen there, under tech.fun’s rules.',
@@ -151,7 +151,7 @@ const views = {
     const link = html => html.replace(/href="#blocks"/g, 'href="#/blocks"').replace(/href="#docs"/g, 'href="#/docs"').replace(/href="#(security|privacy)"/g, 'href="#/docs/$1"');
     const current = handbook[page] ? page : 'docs';
     return `<div class="wrap flow"><div class="page-head"><p class="eyebrow">Docs</p><h1>${book.title}</h1><p class="lede">${book.intro}</p></div>
-      <div class="docs"><nav class="doc-tabs" aria-label="Docs">${docTabs.map(([id, name]) => `<a href="#/docs${id === 'docs' ? '' : '/' + id}"${id === current ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
+      <div class="docs"><nav class="doc-tabs" aria-label="Docs pages">${docTabs.map(([id, name]) => `<a href="#/docs${id === 'docs' ? '' : '/' + id}"${id === current ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
       <div class="doc-body">${book.sections.map(([title, copy]) => `<section><h2>${title}</h2><p>${link(copy)}</p></section>`).join('')}${current === 'cookies' ? `<section><h2>Your choice</h2><p>Opal Desk sets no cookies. It keeps your accept or decline choice in your browser’s local storage for 180 days. If you accept optional storage, it also remembers whether you last viewed the example quote as buyer or seller. Nothing is sent to a server. <button type="button" class="text-btn" data-consent="open">Change cookie settings</button></p></section>` : ''}</div></div></div>`;
   },
 
@@ -283,7 +283,7 @@ function home() {
     addEventListener('scroll', light, {passive: true}); light(); cleanup.push(() => removeEventListener('scroll', light));
   } else { view.classList.remove('moving'); [...statement.children].forEach(word => word.classList.add('lit')); }
   const fragment = document.getElementById('fragment');
-  if ('IntersectionObserver' in window) watch([...view.querySelectorAll('.steps li')], {rootMargin: '-45% 0px -45% 0px'}, entry => { if (entry.isIntersecting) { fragment.dataset.step = entry.target.dataset.step; view.querySelectorAll('.steps li').forEach(li => li.classList.toggle('now', li === entry.target)); } });
+  if (moving) watch([...view.querySelectorAll('.steps li')], {rootMargin: '-45% 0px -45% 0px'}, entry => { if (entry.isIntersecting) { fragment.dataset.step = entry.target.dataset.step; view.querySelectorAll('.steps li').forEach(li => li.classList.toggle('now', li === entry.target)); } });
   else fragment.dataset.step = 3;
   cleanup.push(glyphField(view.querySelector('[data-field]')), traces(view.querySelector('[data-traces]')));
 }
