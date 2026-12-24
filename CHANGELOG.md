@@ -4,6 +4,19 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ## Unreleased
 
+Nothing yet.
+
+## [0.5.0] - 2026-12-24
+
+The short version:
+
+- Swaps settle again after the privacy program on Devnet changed, and a daily check now notices the next change.
+- “Cancel and take my deposit back” ends a swap that does not happen, for both sides.
+- A swap that was interrupted at any step goes on after a reload, and each wallet pays once. Two test wallets have shown that on Devnet.
+- The seller has more of the 30 seconds to sign: the page and the room service no longer use up most of them.
+- “Withdraw to my wallet” works for tokens, not only for SOL.
+- Everybody can try it: a wallet without test tokens takes 1,000 of them for free in the quote room.
+
 ### Added
 
 - Free test tokens. A wallet that holds none of a coin can take 1,000 of them in the quote room with one signature, and offer them right away. Before, only wallets that had received some from us could sell. The tokens come from a public faucet program on Devnet, so no key of ours is involved.
