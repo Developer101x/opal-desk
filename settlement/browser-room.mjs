@@ -27,6 +27,8 @@ async function openSession(ctx){
  insist(net.testAssets||ctx.mint,'Name the token mint for this room');
  await initializePoseidon();
  const {provider,role,ownerSells,publish,read}=ctx;
+ // In seconds. The page names the time of the service, because the clock of this device can be off.
+ const clock=()=>Math.floor((ctx.now||Date.now)()/1000);
  // The page names the token of this room from its fixed list. Its decimals come from the page and are checked on chain.
  const mint=ctx.mint||defaultMint,token=ctx.symbol||'Test-TECH v2';
  insist(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)&&mint!==SOL_MINT&&/^[\w .-]{1,24}$/.test(token),'Unknown token for this room');
@@ -46,9 +48,9 @@ async function openSession(ctx){
  // each indexer and prover request, so a real wallet is not prompted once per request.
  let session;
  async function relaySession(){
-   if(session&&session.expires-60>Date.now()/1000)return session;
+   if(session&&session.expires-60>clock())return session;
    const pair=await crypto.subtle.generateKey({name:'Ed25519'},false,['sign','verify']);
-   const key=hex(new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey))),expires=Math.floor(Date.now()/1000)+3600;
+   const key=hex(new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey))),expires=clock()+3600;
    const grant=hex(await sign(new TextEncoder().encode([net.relayGrant,ctx.roomId,me,key,String(expires)].join('\n'))));
    return session={pair,key,expires,grant};
  }
@@ -58,7 +60,7 @@ async function openSession(ctx){
    const req=new Request(input,init),url=new URL(req.url);
    if(url.href===solanaUrl)return askSolana(req);
    if(url.hostname!=='opal-sdk.invalid')return fetch(req);
-   const body=new Uint8Array(await req.arrayBuffer()),route=url.pathname.slice(1),nonce=url.searchParams.get('nonce')||'',stamp=String(Math.floor(Date.now()/1000));
+   const body=new Uint8Array(await req.arrayBuffer()),route=url.pathname.slice(1),nonce=url.searchParams.get('nonce')||'',stamp=String(clock());
    const s=await relaySession();
    const signature=new Uint8Array(await crypto.subtle.sign('Ed25519',s.pair.privateKey,new TextEncoder().encode([ctx.roomId,net.relayDomain,stamp,req.method,route,nonce,hex(new Uint8Array(await crypto.subtle.digest('SHA-256',body)))].join('\n'))));
    const headers=new Headers(req.headers);headers.set("X-Opal-Room",ctx.roomId);headers.set("Authorization","Bearer "+ctx.roomCredential);

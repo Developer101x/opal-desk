@@ -21,6 +21,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Fixed
 
+- With a computer clock that was more than two minutes off, every offer ended with “Signature expired. Sign again.” The page now signs with the time of the service, so the clock of the device no longer matters.
 - Every request to the room service took about 1.5 seconds, also while a signature ran out. The functions ran in Washington and the database is in Frankfurt, and each request went back and forth about 15 times. The functions now run in Frankfurt as well, and the service looks up its tables once instead of on every request.
 - An open room page kept the database awake around the clock, because it asks for the reference price once a minute. That request no longer touches the database.
 - The architecture guide showed Devnet requests going through Opal's RPC forwarder. The browser asks the public Devnet endpoint itself. The privacy guide now lists every company in between and what it can see.

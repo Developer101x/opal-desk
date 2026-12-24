@@ -38,16 +38,17 @@ test('an error while connecting is told in words', async t => {
 // A connected session. The endpoint knows the coin of the room and reports every swap as final in
 // slot `final`. The indexer knows this wallet, without any private funds: each answer is as of the next
 // slot in `reached`, and the last one stays. `parts` is what the room holds.
-async function connected(t, { parts = [], final = 100, reached = [100] } = {}) {
+async function connected(t, { parts = [], final = 100, reached = [100], now } = {}) {
   const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']);
   const key = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), me = getAddressDecoder().decode(key);
   const mint = Buffer.alloc(82);
   mint[44] = 6; // decimals
   mint[45] = 1; // initialized
-  const context = { slot: 100, blockTime: 0 };
+  const context = { slot: 100, blockTime: 0 }, relayed = [];
   t.mock.method(globalThis, 'fetch', async (request, init) => {
     if (typeof request === 'string') {
       assert.match(request, /^\/api\/devnet\?/);
+      relayed.push(init.headers);
       const slot = reached.length > 1 ? reached.shift() : reached[0];
       return Response.json({ jsonrpc: '2.0', id: JSON.parse(Buffer.from(init.body)).id, result: { context: { slot, blockTime: 0 }, data: [], paginationToken: null } });
     }
@@ -58,11 +59,11 @@ async function connected(t, { parts = [], final = 100, reached = [100] } = {}) {
     assert.notEqual(result, undefined, 'not expected: ' + method);
     return Response.json({ jsonrpc: '2.0', id: Number(id), result });
   });
-  const session = await connectRoom({ role: 'owner', ownerSells: true, roomId: 'a', roomCredential: 'b', quantity: '10', payment: '0.002', wallets: () => [],
+  const session = await connectRoom({ role: 'owner', ownerSells: true, roomId: 'a', roomCredential: 'b', quantity: '10', payment: '0.002', wallets: () => [], now,
     provider: { publicKey: me, signMessage: async message => new Uint8Array(await crypto.subtle.sign('Ed25519', pair.privateKey, message)) },
     read: async () => ({ owner: Buffer.from(getAddressEncoder().encode(me)).toString('hex'), guest: hex(2), parts }) });
   t.after(() => session.disconnect());
-  return { session, reached };
+  return { session, reached, relayed };
 }
 
 test('the balance after a swap is read as soon as the indexer has the swap', async t => {
@@ -96,4 +97,15 @@ test('after a withdrawal, the balance is read again once the indexer has it', as
   assert.equal(await session.withdraw(), 'Withdrawal confirmed · ' + '4'.repeat(88));
   await session.balance();
   assert.deepEqual(reached, [120], 'the indexer was asked until it had the withdrawal');
+});
+
+test('requests to the privacy service carry the time the page names, not the clock of this device', async t => {
+  const ahead = 600_000, { session, relayed } = await connected(t, { now: () => Date.now() + ahead });
+  await session.balance();
+  const seconds = Math.floor((Date.now() + ahead) / 1000);
+  assert.ok(relayed.length);
+  for (const headers of relayed) {
+    assert.ok(Math.abs(headers.get('X-Opal-Time') - seconds) < 5, 'sent at ' + headers.get('X-Opal-Time') + ', not ' + seconds);
+    assert.ok(Math.abs(headers.get('X-Opal-Expires') - seconds - 3600) < 5);
+  }
 });
