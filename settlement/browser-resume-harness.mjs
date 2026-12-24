@@ -14,9 +14,12 @@ export const origin=process.env.OPAL_ORIGIN||'https://opal-desk-preview.vercel.a
 const python=process.env.OPAL_PYTHON||'python3';
 const walletFile=process.env.OPAL_TEST_SIGNER||new URL('./devnet-v2-wallet.py',import.meta.url).pathname;
 const signer=(name,action,input)=>execFileSync(python,[walletFile,name,action],{input}).toString().trim();
+// OPAL_SERVE=desk.html,room.js,room.css,devnet-room.mjs takes these files from this checkout's public/
+// folder instead of the deployment, to run a page that is not released yet.
+const unreleased=Object.fromEntries((process.env.OPAL_SERVE||'').split(',').filter(Boolean).map(file=>[file,new URL('../public/'+file,import.meta.url).pathname]));
 export const openBrowser=()=>chromium.launch({channel:'chrome',headless:true});
 
-export async function openWallet(browser,name,{serve={},localRooms}={}){
+export async function openWallet(browser,name,{serve=unreleased,localRooms}={}){
  const address=signer(name,'address');
  const context=await browser.newContext({permissions:['clipboard-read','clipboard-write'],...(process.env.OPAL_VIEWPORT?{viewport:{width:Number(process.env.OPAL_VIEWPORT.split('x')[0]),height:Number(process.env.OPAL_VIEWPORT.split('x')[1])},deviceScaleFactor:2}:{})});
  const stats={swapSignatures:0,ownSignatures:0,sends:[],dialogs:[]};

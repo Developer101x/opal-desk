@@ -33,7 +33,8 @@ const seen={seller:'',buyer:''},end=Date.now()+8*60000;let done=0;
 while(Date.now()<end&&done<2){
  done=0;
  for(const w of [seller,buyer]){
-  const v=await w.page.evaluate(()=>{const q=i=>document.getElementById(i),a=q('advance');return {receipt:q('receipt')&&!q('receipt').hidden,label:a&&a.offsetParent?a.textContent:'',off:!a||a.disabled,next:(q('swapNext')||{}).textContent||'',error:q('error').textContent,hint:(q('advanceHint')||{}).textContent||''};});
+  const v=await w.page.evaluate(()=>{const q=i=>document.getElementById(i),a=q('advance');return {receipt:q('receipt')&&!q('receipt').hidden,label:a&&a.offsetParent?a.textContent:'',off:!a||a.disabled,next:(q('swapNext')||{}).textContent||'',error:q('error').textContent,hint:(q('advanceHint')||{}).textContent||'',left:q('signingWindow')&&!q('signingWindow').hidden?q('signingWindow').textContent:''};});
+  if(v.left)console.log(new Date().toISOString().slice(11,19),w.name,v.left);
   if(v.receipt){done++;if(seen[w.name]!=='receipt'){seen[w.name]='receipt';await w.page.waitForTimeout(1500);await shot(w,'receipt');}continue;}
   const key=v.label+'|'+v.next;
   if(key!==seen[w.name]&&key!=='|'){seen[w.name]=key;console.log(w.name,'→',v.label,'·',v.next.slice(0,90),v.error?'· ERROR '+v.error:'');await shot(w,v.label||v.next||'step');}
