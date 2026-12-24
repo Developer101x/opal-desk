@@ -113,7 +113,7 @@ The public Solana endpoint refuses a connection that asks too often. That happen
 
 Solana answered with an error. The number in the message names it. Press the same button again. If the same number comes back, [open an issue](https://github.com/Developer101x/opal-desk/issues) and include it.
 
-SOL in your wallet pays network fees. It does not pay for the swap until you deposit it into your private balance. The page names the amount that is missing on your side.
+SOL in your wallet pays network fees. It does not pay for the swap until you deposit it into your private balance. The page names the amount that is missing on your side. Devnet SOL is free at [faucet.solana.com](https://faucet.solana.com).
 
 ## Signing the swap
 
