@@ -588,12 +588,14 @@ async function bind() {
     history:async ids=>(await api('settlement_status',{signatures:ids.join(',')})).value,
     async read(){const state=await exchange('swap_read');for(const p of state.parts)p.value=await decrypt('swap/'+p.role+'/'+p.phase,p.payload);return state;},
     // Each role stores one value per phase. The room's copy wins, also after a reload or when
-    // another tab of this wallet stored it first. Returns the value the room holds.
-    async publish(phase,value){
+    // another tab of this wallet stored it first. Returns the value the room holds. `unread` skips
+    // the look before the write for a caller that has just read the room. If the room got another
+    // value since, it refuses this one, and the value it holds is read below.
+    async publish(phase,value,unread){
       const label='swap/'+role+'/'+phase;
       let part=pendingParts.get(phase);
       if(!part){
-        const payload=await stored(phase);
+        const payload=unread?null:await stored(phase);
         part=payload?{value:await decrypt(label,payload),payload}:{value,payload:await encrypt(label,value)};
         pendingParts.set(phase,part);
         if(payload)return part.value;
@@ -612,10 +614,10 @@ async function bind() {
   // Shows the one step that is valid now, from the room and Devnet rather than from this tab.
   let watching=true;
   async function showNext(own){
-    const {step,text,done,stage,signature,draft,secondsLeft}=await session.next();
+    const now=await session.next(),{step,text,done,stage,signature}=now;
     if(busy&&!own)return;
     paintAdvance({step,done,stage});
-    setWindow(stage,secondsLeft);
+    setWindow(stage,now.secondsLeft);
     for(const name of steps)byId(name).disabled=step==='setup'?['authorize','settle'].includes(name):name!==step;
     byId('swapNext').textContent=text;
     // A tab in the background cannot open a wallet prompt on its own, so the tab title asks for attention.
@@ -626,7 +628,7 @@ async function bind() {
       for(const wait of [0,8000,20000,40000])setTimeout(()=>{if(session)readPrivate().then(()=>showReceipt());},wait);}}
     byId('steps').dataset.shown=1+Number(byId('steps').dataset.shown||0);
     if(done)watching=false;
-    else if(guided&&!own)auto({step,stage,draft,secondsLeft});
+    else if(guided&&!own)auto(now);
   }
   // A signed draft settles within a fixed number of blocks. The session says how many seconds that
   // still is at every check, and the page counts down in between.
@@ -650,10 +652,11 @@ async function bind() {
       :step==='settle'?(stage==='signed'?'Submit the swap':'Show my private balance'):'';
     const button=byId('advance');show('advance',!done&&stage!=='rejected');button.disabled=!label;button.textContent=label||'Waiting for the other wallet';
   }
-  // Runs what is open now. Wallet approvals still appear one by one in the wallet.
-  async function run(){
+  // Runs what is open now. Wallet approvals still appear one by one in the wallet. `known` is the
+  // state of a check that was just made, so a signature with a deadline does not wait for a second one.
+  async function run(known){
     for(let turn=0;turn<4;turn++){
-      const now=await session.next();paintAdvance(now);
+      const now=turn===0&&known||await session.next();paintAdvance(now);
       if(now.done||!now.step)return;
       if(now.step==='setup'){
         say('Checking your registration on '+NET.short+'…');say(await session.register());
@@ -671,19 +674,20 @@ async function bind() {
     }
   }
   const after=()=>{showNext(true).catch(()=>{});readPublic();readPrivate().then(()=>{if(!byId('receipt').hidden)showReceipt();});};
-  const quietly=()=>perform(run).then(after);
+  const quietly=known=>perform(()=>run(known)).then(after);
   // Steps that need no decision from this person continue without a click, once they chose the guided way.
-  function auto({step,stage,draft,secondsLeft}){
-    const now=Date.now();
+  function auto(state){
+    const {step,stage,draft,secondsLeft}=state,now=Date.now();
     bothSigned=stage==='signed'?bothSigned+1:0;
     // Payment funded, the other wallet was not registered yet: try again every ten seconds.
     if(step==='setup'&&funded&&now-retried>10000){retried=now;quietly();}
     // Both signed and nobody submitted yet: either side may send it.
     else if(step==='settle'&&bothSigned>=2&&now-retried>10000){retried=now;quietly();}
     // Both payments are ready: the buyer who chose the guided way is asked to sign once, without another click.
-    else if(step==='authorize'&&!session.isSeller&&stage==='buyer'&&!buyerAsked&&!document.hidden){buyerAsked=true;quietly();}
+    else if(step==='authorize'&&!session.isSeller&&stage==='buyer'&&!buyerAsked&&!document.hidden){buyerAsked=true;quietly(state);}
     // The buyer signed: the seller's wallet is asked right away, once per draft, while there is time to approve.
-    else if(step==='authorize'&&session.isSeller&&!document.hidden&&draft!==askedFor&&secondsLeft>=8)quietly();
+    // Reading and approving takes a person some seconds, and sending the swap takes a few more.
+    else if(step==='authorize'&&session.isSeller&&!document.hidden&&draft!==askedFor&&secondsLeft>=12)quietly(state);
   }
   guide={run,after};show('advanceHint',false);
   show('steps',true);byId('bindWallet').disabled=true;

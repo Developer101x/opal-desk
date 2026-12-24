@@ -233,7 +233,7 @@ export async function connectRoom(ctx){
  async function restore(){
    const state=await read(),leg=part(state,role,'leg');
    if(leg&&leg!==local){
-     insist(await identity(me)&&await identity(other),'Both wallets must be registered on '+net.short+'.');
+     await registered();
      await verifyPaymentOutput({ownerHash:parties[other].ownerHash,asset,amount:target,tree:tree()},decode(leg));
      local=leg;
    }
@@ -260,9 +260,17 @@ export async function connectRoom(ctx){
      insist(intent.kind==='transfer'&&intent.asset===asset&&intent.amount===amount&&eq(intent.recipient.toBytes(),recipient.toBytes()),'Quote changed');return approveIntent(intent);
    }}));local=await publish('leg',local);return prepared;
  }
- async function compiled(lifetime,state){
+ // The room as it is now, with every draft checked and both registrations read again.
+ async function checked(){
+   const state=await restore();
+   const [seen]=await Promise.all([review(state),registered()]);
+   return {state,...seen};
+ }
+ async function registered(){
+   insist((await Promise.all([identity(me),identity(other)])).every(Boolean),'Both wallets must be registered on '+net.short+'.');
+ }
+ function compiled(lifetime,state){
    const peer=part(state,peerRole,'leg');insist(local&&peer,'Both wallets must prepare their payments first');
-   insist(await identity(me)&&await identity(other),'Both wallets must be registered on '+net.short+'.');
    const [delivery,payment]=(isSeller?[local,peer]:[peer,local]).map(decode);
    return compileSwap({genesis,buyer:parties[buyer],seller:parties[seller],testMint:mint,quantity:qty,lamports:sol,tree:tree(),lifetime,computeUnitLimit:1400000},delivery,payment);
  }
@@ -303,14 +311,18 @@ export async function connectRoom(ctx){
  async function review(state){
    const list=drafts(state),current=list.at(-1);
    if(!current)return {};
-   const dead=await lapsed(current.buyer.lifetime),rpc=client.solanaRpc;
+   // The time to sign runs while this page asks, so the questions go out together. A draft that can
+   // still settle is recent, so the recent status cache answers for it. The buyer opened this round
+   // only after checking that every earlier draft expired unsettled, and the payments can be spent
+   // once, so the earlier drafts are not asked again while time is short.
+   const {lifetime}=current.buyer,asked=gone.has(current.id)?null:statuses([current.id]).catch(error=>({error}));
+   const [dead,now]=await Promise.all([lapsed(lifetime),height('confirmed')]);
    if(!dead){
-     // A draft that can still settle is recent, so the recent status cache answers for it. The buyer
-     // opened this round only after checking that every earlier draft expired unsettled, and the
-     // payments can be spent once, so the earlier drafts are not asked again while time is short.
-     const [status]=await statuses([current.id]);
+     const recent=await asked||[];
+     if(recent.error)throw recent.error;
+     const [status]=recent;
      if(status)current.status=status;
-     return {landed:status?current:undefined,current,dead:false};
+     return {landed:status?current:undefined,current,dead:false,now};
    }
    // Expired drafts are looked up through the room service when it offers that, otherwise directly.
    const open=list.filter(d=>!gone.has(d.id));
@@ -318,7 +330,7 @@ export async function connectRoom(ctx){
      const found=await statuses(open.map(d=>d.id),true);
      insist(Array.isArray(found)&&found.length===open.length,net.short+' lookup failed. Try again.');
      const landed=open.find((d,i)=>(d.status=found[i]));
-     if(landed)return {landed,current,dead:false};
+     if(landed)return {landed,current,dead:false,now};
      open.forEach(d=>forgetDraft(d.id));
    }
    return {current,dead:true};
@@ -329,9 +341,8 @@ export async function connectRoom(ctx){
    .catch(error=>{throw Error('A stored signature does not match this room’s swap ('+error.message+'). Nothing was sent.');});
  let unsent;
  async function authorize(){
-   const state=await restore();
+   const {state,landed,current,dead}=await checked();
    insist(local&&part(state,peerRole,'leg'),'Both wallets must prepare their payments first');
-   const {landed,current,dead}=await review(state);
    insist(!landed,'This room’s swap is already on '+net.short+'. Confirm settlement instead.');
    const open=current&&!dead,mine=open&&(isSeller?current.seller:current.buyer);
    if(mine){
@@ -359,11 +370,10 @@ export async function connectRoom(ctx){
        .catch(error=>{throw Error('Your wallet did not return a valid signature from '+me.slice(0,4)+'…'+me.slice(-4)+' for this swap ('+error.message+'). Keep the wallet on that account until you have approved, then try again. Nothing was stored.');});
      unsent={phase:phaseOf(round),lifetime,value:encode({signed:bytes,lifetime})};
    }
-   await publish(unsent.phase,unsent.value);unsent=undefined;return signedText;
+   await publish(unsent.phase,unsent.value,true);unsent=undefined;return signedText;
  }
  async function settle(){
-   const state=await restore();
-   const {landed,current,dead}=await review(state),draft=landed||current;
+   const {state,landed,current,dead,now}=await checked(),draft=landed||current;
    insist(draft,isSeller?'The SOL buyer has not signed the swap yet.':'Sign the shared swap first.');
    insist(!dead,isSeller?expiredSeller:expiredBuyer);
    insist(draft.seller,isSeller?'Sign the shared swap first.':'Waiting for the token seller to sign the swap.');
@@ -371,7 +381,7 @@ export async function connectRoom(ctx){
    const sig=getBase58Decoder().decode(wire.slice(-128,-64));
    const rpc=client.solanaRpc;const b64=btoa(String.fromCharCode(...wire));
    if(!landed){
-     insist(await height('confirmed')<=BigInt(lifetime.lastValidBlockHeight),'The swap signature has just expired. Checking that nothing settled. Check again in a few seconds.');
+     insist(now<=BigInt(lifetime.lastValidBlockHeight),'The swap signature has just expired. Checking that nothing settled. Check again in a few seconds.');
      const sim=await rpc.simulateTransaction(b64,{encoding:'base64',sigVerify:true}).send();insist(!sim.value.err,net.short+' simulation rejected the swap');
      insist(await rpc.sendTransaction(b64,{encoding:'base64'}).send()===sig,'Unexpected transaction signature');
    }
@@ -389,8 +399,7 @@ export async function connectRoom(ctx){
  // The next valid step for this wallet, derived from the room and Devnet rather than from this tab.
  // `step` names the one action that is open, or 'setup' before this wallet has prepared its payment.
  async function next(){
-   const state=await restore();
-   const {landed,current,dead}=await review(state);
+   const state=await restore(),{landed,current,dead,now}=await review(state);
    if(landed?.status.err)return {stage:'rejected',signature:landed.id,text:net.short+' rejected this room’s swap. Nothing was exchanged. Open a new room to trade.'};
    if(landed){
      const final=landed.status.confirmationStatus==='finalized';
@@ -399,7 +408,7 @@ export async function connectRoom(ctx){
    if(dead)return isSeller?{stage:'buyer',text:expiredSeller}:{stage:'buyer',step:'authorize',text:expiredBuyer+' In it '+exchange};
    if(current){
      // Which draft is open and how long it can still settle. The page counts down between two checks.
-     const {lastValidBlockHeight}=current.buyer.lifetime,open={draft:current.id,secondsLeft:validity.secondsLeft(lastValidBlockHeight,await height('confirmed'))};
+     const {lastValidBlockHeight}=current.buyer.lifetime,open={draft:current.id,secondsLeft:validity.secondsLeft(lastValidBlockHeight,now)};
      if(current.seller)return {...open,stage:'signed',step:'settle',text:'Both wallets signed. Submit the swap now. Nothing has moved yet.'};
      return isSeller?{...open,stage:'seller',step:'authorize',text:'The SOL buyer signed. Sign the same swap now: '+exchange}
        :{...open,stage:'seller',text:'You signed the swap. Waiting for the token seller to sign.'};

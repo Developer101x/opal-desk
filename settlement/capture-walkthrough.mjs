@@ -1,6 +1,6 @@
 // Records one complete invite swap with the two disposable Devnet test wallets and saves a
 // picture of each step for both traders. Usage: node capture-walkthrough.mjs <output folder>
-import {openBrowser,openWallet,origin} from './browser-resume-harness.mjs';
+import {openBrowser,openWallet,origin,signingTimeline} from './browser-resume-harness.mjs';
 const out=process.argv[2];if(!out)throw Error('Name an output folder');
 const qty=process.env.OPAL_QTY||'1000',ask=process.env.OPAL_ASK||'0.005';
 const browser=await openBrowser();
@@ -44,6 +44,7 @@ while(Date.now()<end&&done<2){
 }
 for(const w of [seller,buyer]){console.log(w.name,'swap signatures',w.stats.swapSignatures,'own',w.stats.ownSignatures,'sends',w.stats.sends.length,'prompts',w.stats.dialogs);
  console.log(w.name,'receipt:',(await w.page.locator('#receipt').innerText().catch(()=>'none')).replace(/\s+/g,' ').slice(0,400));}
+signingTimeline(seller,buyer);
 console.log(done===2?'BOTH RECEIPTS':'NOT FINISHED');
 if(done===2&&process.env.OPAL_WITHDRAW){
  await s.locator('#withdraw').click();

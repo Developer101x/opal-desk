@@ -1,9 +1,9 @@
 // Two isolated browser contexts with the local disposable Devnet wallets, for interrupted-swap tests.
 // `serve` maps a served file name to a local path, so unreleased client code runs on the
-// deployed origin against the deployed room API and Devnet relay. `localRooms` is the address of
-// a locally served api/rooms.py (see local-rooms-api.py): it then stores the swap parts, and room
-// creation, quotes and acceptance are mirrored to it, so an unreleased room API is exercised while
-// the deployment stays untouched.
+// deployed origin against the deployed room API and Devnet relay. `localRooms` (OPAL_LOCAL_ROOMS) is
+// the address of a locally served api/rooms.py (see local-rooms-api.py): it then stores the swap
+// parts, and room creation, quotes and acceptance are mirrored to it, so an unreleased room API is
+// exercised while the deployment stays untouched.
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import http from 'node:http';
@@ -19,7 +19,7 @@ const signer=(name,action,input)=>execFileSync(python,[walletFile,name,action],{
 const unreleased=Object.fromEntries((process.env.OPAL_SERVE||'').split(',').filter(Boolean).map(file=>[file,new URL('../public/'+file,import.meta.url).pathname]));
 export const openBrowser=()=>chromium.launch({channel:'chrome',headless:true});
 
-export async function openWallet(browser,name,{serve=unreleased,localRooms}={}){
+export async function openWallet(browser,name,{serve=unreleased,localRooms=process.env.OPAL_LOCAL_ROOMS}={}){
  const address=signer(name,'address');
  const context=await browser.newContext({permissions:['clipboard-read','clipboard-write'],...(process.env.OPAL_VIEWPORT?{viewport:{width:Number(process.env.OPAL_VIEWPORT.split('x')[0]),height:Number(process.env.OPAL_VIEWPORT.split('x')[1])},deviceScaleFactor:2}:{})});
  const stats={swapSignatures:0,ownSignatures:0,sends:[],dialogs:[]};
@@ -36,20 +36,24 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms}={}){
    call.on('error',reject);call.end(body);
   });
   if(search==='?flow=swap'){const result=await local();return route.fulfill({status:result.status,contentType:'application/json',body:result.body});}
-  const response=await route.fetch();
-  if(response.ok()&&['create','quote','accept'].includes(JSON.parse(body).action)){
-   const result=await local();if(result.status!==200)console.log('Local room API disagreed on',JSON.parse(body).action,result.status,result.body);
+  const response=await route.fetch(),{action}=JSON.parse(body);
+  if(response.ok()&&['create','quote','accept'].includes(action)){
+   const result=await local();if(result.status!==200)console.log('Local room API disagreed on',action,result.status,result.body);
   }
   return route.fulfill({response});
  });
+ // Every request and wallet signature of this page with its start and length, for signingTimeline().
+ const timeline=[],started=new Map(),done=(at,what)=>timeline.push({name,at,ms:Date.now()-at,what});
  const guard=frame=>{if(new URL(frame.url()).origin!==origin)throw Error('Wrong origin');};
  await context.exposeBinding('testSign',({frame},payload)=>{guard(frame);return Array.from(Buffer.from(signer(name,'sign',Buffer.from(payload)),'base64'));});
  await context.exposeBinding('signDevnetTx',({frame},payload)=>{
   guard(frame);
   const tx=getTransactionDecoder().decode(Uint8Array.from(payload));
   if(!Object.hasOwn(tx.signatures,address))throw Error('Unexpected signer');
-  stats[Object.keys(tx.signatures).length===2?'swapSignatures':'ownSignatures']++;
+  const swap=Object.keys(tx.signatures).length===2,at=Date.now();
+  stats[swap?'swapSignatures':'ownSignatures']++;
   const sig=Buffer.from(signer(name,'sign',Buffer.from(tx.messageBytes)),'base64');
+  done(at,swap?'wallet signs the swap':'wallet signs its own transaction');
   return Array.from(getTransactionEncoder().encode({...tx,signatures:{...tx.signatures,[address]:sig}}));
  });
  await context.addInitScript(({address,pub,strict})=>{
@@ -60,6 +64,11 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms}={}){
   window.addEventListener('wallet-standard:app-ready',e=>e.detail.register(wallet));
  },{address,pub:Array.from(getAddressEncoder().encode(address)),strict:process.env.OPAL_WALLET_LIKE==='phantom'});
  const page=await context.newPage();
+ page.on('request',r=>started.set(r,Date.now()));
+ page.on('requestfinished',r=>{
+  const url=new URL(r.url());let body={};try{body=JSON.parse(r.postData())||{};}catch{}
+  done(started.get(r),body.method||[url.pathname,url.searchParams.get('route'),body.action,body.phase].filter(Boolean).join(' '));started.delete(r);
+ });
  page.on('pageerror',e=>console.log(name,'page error',e.message));
  page.on('request',r=>{const body=r.url()==='https://api.devnet.solana.com/'&&r.postData();if(body&&body.includes('"sendTransaction"'))stats.sends.push(JSON.parse(body).params[0]);});
  // A deposit prompt is only accepted when the scenario asks for one.
@@ -72,7 +81,17 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms}={}){
    const panel=document.getElementById('depositConfirm');if(!panel||panel.hidden){asked='';return;}
    const message=document.getElementById('depositConfirmText').textContent;if(asked===message)return;asked=message;
    document.getElementById(await window.opalDepositPrompt(message)?'depositYes':'depositNo').click();},150);});
- return {name,address,page,stats,context};
+ return {name,address,page,stats,context,timeline};
+}
+// The race against the blockhash, step by step: from the buyer's wallet signing the swap to the
+// request that sends it. Seconds since the start, and how long each step took.
+export function signingTimeline(...people){
+ const all=people.flatMap(w=>w.timeline).sort((a,b)=>a.at-b.at);
+ const from=all.findLastIndex(e=>e.name==='buyer'&&e.what==='wallet signs the swap');if(from<0)return console.log('No swap signature by the buyer.');
+ for(const e of all.slice(from)){
+  console.log('+'+((e.at-all[from].at)/1000).toFixed(1).padStart(4),(e.ms/1000).toFixed(1).padStart(4)+' s',e.name.padEnd(6),e.what);
+  if(e.what==='sendTransaction')return;
+ }
 }
 export const text=(w,id)=>w.page.locator('#'+id).textContent();
 // Clicks a step and returns what the participant sees once the click has been handled.
