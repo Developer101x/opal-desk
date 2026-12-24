@@ -7,6 +7,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 ### Added
 
 - A troubleshooting guide that explains each message the room shows and what to do. CI checks that every quoted message still exists in the code.
+- CI now checks that `.env.example` and the variable table in the development guide list exactly the environment variables the room service reads, and that the example file holds no key and never sets a mainnet release.
 - CI now checks that every page carries a strict Content-Security-Policy with no inline code, and that the security headers stay in place on every route.
 - A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
 

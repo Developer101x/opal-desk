@@ -58,6 +58,8 @@ Rooms need the Python functions, PostgreSQL and a Helius Devnet key. Copy `.env.
 | `OPAL_EARLY_ACCESS_WALLETS` | Mainnet only: the wallets that may trade during early access. Kept out of the repository |
 | `OPAL_PAUSE` | `1` pauses new trading. See the runbook |
 
+CI compares this table and `.env.example` with what the functions read (`scripts/check-env.py`). The two variables of a mainnet release, `OPAL_MAINNET_RELEASE` and `HELIUS_MAINNET_API_KEY`, are left out of both on purpose. They are described in [mainnet/READINESS.md](mainnet/READINESS.md).
+
 `vercel.json` serves `public/` as static files and sends the security headers. Files in `api/` whose names do not start with an underscore become functions.
 
 ## Recording a swap
@@ -72,7 +74,7 @@ Rooms need the Python functions, PostgreSQL and a Helius Devnet key. Copy `.env.
 | --- | --- |
 | Settlement tests and bundle | `npm test`, then a rebuild that must match the committed bundle |
 | Room service tests | Network lock, kill switch and network tables, then room states against PostgreSQL 16 |
-| Mainnet lock, links and config | `scripts/check-mainnet-lock.mjs`, relative Markdown links, site links and assets (`scripts/check-site.mjs`), JSON files, page scripts, a scan for committed keys |
+| Mainnet lock, links and config | `scripts/check-mainnet-lock.mjs`, relative Markdown links, site links and assets (`scripts/check-site.mjs`), environment variables against `.env.example` and the table above (`scripts/check-env.py`), JSON files, page scripts, a scan for committed keys |
 
 ## Releases
 

@@ -90,6 +90,8 @@ jobs:
         run: python3 -I scripts/check-links.py
       - name: Messages quoted in the troubleshooting guide still exist
         run: python3 -I scripts/check-doc-messages.py
+      - name: Environment variables match the docs
+        run: python3 -I scripts/check-env.py
       - name: Site links, assets, sitemap and security.txt
         run: node scripts/check-site.mjs
       - name: JSON files parse

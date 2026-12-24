@@ -54,6 +54,7 @@ node scripts/check-mainnet-lock.mjs
 python3 -I scripts/check-links.py
 node scripts/check-site.mjs
 python3 -I scripts/check-doc-messages.py
+python3 -I scripts/check-env.py
 
 # static pages
 python3 -m http.server 8080 --directory public
