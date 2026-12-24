@@ -54,6 +54,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
+        global _budget_table
         try:
             net = active_network()
             params = parse_qs(urlsplit(self.path).query)
@@ -112,6 +113,11 @@ class handler(BaseHTTPRequestHandler):
             self.send_header("Retry-After","60")
             self.send_header("Cache-Control","no-store")
             self.end_headers()
+            return
+        except psycopg.Error as exc:  # Not the caller's fault. After a 503 the page asks again.
+            print("Relay error", type(exc).__name__)
+            _budget_table = False  # The database that answers next may be a new one.
+            self.send_error(503)
             return
         except Exception:
             self.send_error(403)

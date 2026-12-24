@@ -8,7 +8,7 @@ import {compileSwap,verifyPaymentOutput} from './swap.mjs';
 import {combineSettlementSignatures,verifySettlementSignature} from '../public/settlement-signatures.mjs';
 import {network} from './network.mjs';
 import {expiry,signingWindow} from './signing-window.mjs';
-import {explained,refusal} from './refusal.mjs';
+import {explained,refusal,SILENT} from './refusal.mjs';
 import {approveWithdrawal} from './withdrawal.mjs';
 import {patientFetch} from './patient-fetch.mjs';
 const defaultMint='Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4';
@@ -46,22 +46,30 @@ async function openSession(ctx){
  const sign=async message=>{insist(provider.publicKey.toString()===me,'Wallet changed');const result=await provider.signMessage(message);return result.signature||result;};
  // One wallet signature opens a relay session for this room. An in-tab session key then signs
  // each indexer and prover request, so a real wallet is not prompted once per request.
- let session;
- async function relaySession(){
-   if(session&&session.expires-60>clock())return session;
+ let session,opening;
+ const relaySession=async()=>session&&session.expires-60>clock()?session
+   :opening??=openRelay().finally(()=>{opening=undefined;}); // Steps that start together share one prompt.
+ async function openRelay(){
    const pair=await crypto.subtle.generateKey({name:'Ed25519'},false,['sign','verify']);
    const key=hex(new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey))),expires=clock()+3600;
    const grant=hex(await sign(new TextEncoder().encode([net.relayGrant,ctx.roomId,me,key,String(expires)].join('\n'))));
    return session={pair,key,expires,grant};
  }
  // Everything this session asks Solana goes through one place, so all of it waits when the endpoint refuses.
- const solanaUrl=new URL(net.rpcUrl,globalThis.location?.origin).href,askSolana=patientFetch({network:net.short,fetch:request=>fetch(request)});
+ const solanaUrl=new URL(net.rpcUrl,globalThis.location?.origin).href,askSolana=patientFetch({fetch:request=>fetch(request),
+   message:'Solana '+net.short+' does not answer right now. It limits how often one internet connection may ask. Try again in a few seconds, nothing is sent twice.'});
+ // The SDK gives up a step when one read fails, so a read that got no answer is sent again. It proves and
+ // attests with tries of its own.
+ const askRelay=patientFetch({fetch:relay,message:SILENT,patience:10_000});
  async function transport(input,init){
    const req=new Request(input,init),url=new URL(req.url);
    if(url.href===solanaUrl)return askSolana(req);
    if(url.hostname!=='opal-sdk.invalid')return fetch(req);
-   const body=new Uint8Array(await req.arrayBuffer()),route=url.pathname.slice(1),nonce=url.searchParams.get('nonce')||'',stamp=String(clock());
-   const s=await relaySession();
+   await relaySession(); // Here, so that a wallet that declines is not asked again.
+   return url.pathname.startsWith('/get')?askRelay(req):relay(req);
+ }
+ async function relay(req){
+   const url=new URL(req.url),body=new Uint8Array(await req.arrayBuffer()),route=url.pathname.slice(1),nonce=url.searchParams.get('nonce')||'',stamp=String(clock()),s=session;
    const signature=new Uint8Array(await crypto.subtle.sign('Ed25519',s.pair.privateKey,new TextEncoder().encode([ctx.roomId,net.relayDomain,stamp,req.method,route,nonce,hex(new Uint8Array(await crypto.subtle.digest('SHA-256',body)))].join('\n'))));
    const headers=new Headers(req.headers);headers.set("X-Opal-Room",ctx.roomId);headers.set("Authorization","Bearer "+ctx.roomCredential);
    for(const [k,v] of Object.entries({Owner:me,Method:req.method,Time:stamp,Sig:hex(signature),Session:s.key,Expires:String(s.expires),Grant:s.grant}))headers.set('X-Opal-'+k,v);
@@ -249,7 +257,10 @@ async function openSession(ctx){
  // Reads the private balance again. The privacy indexer follows the chain by some seconds, and until
  // then it knows the balance from before. So once this room's swap or a withdrawal has changed it,
  // the answer has to include that block.
- const sync=(slot=changedSlot)=>syncWallet({wallet,keys,client,config:slot?{requireSlot:BigInt(slot)}:{}});
+ const sync=async(slot=changedSlot)=>{
+   await relaySession(); // Asked here, the wallet itself says why it declined. The SDK would hide that.
+   return syncWallet({wallet,keys,client,config:slot?{requireSlot:BigInt(slot)}:{}});
+ };
  async function balance(slot){
    await sync(slot);
    const list=getPrivateTokenBalances(wallet),amount=a=>list.find(x=>x.mint===a)?.amount||0n;

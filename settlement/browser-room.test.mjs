@@ -37,8 +37,9 @@ test('an error while connecting is told in words', async t => {
 
 // A connected session. The endpoint knows the coin of the room and reports every swap as final in
 // slot `final`. The indexer knows this wallet, without any private funds: each answer is as of the next
-// slot in `reached`, and the last one stays. `parts` is what the room holds.
-async function connected(t, { parts = [], final = 100, reached = [100], now } = {}) {
+// slot in `reached`, and the last one stays. Before that, the relay refuses one request with each status in
+// `refusals`. `parts` is what the room holds. `prompt` runs each time the wallet is asked to sign.
+async function connected(t, { parts = [], final = 100, reached = [100], refusals = [], now, prompt = () => {} } = {}) {
   const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']);
   const key = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)), me = getAddressDecoder().decode(key);
   const mint = Buffer.alloc(82);
@@ -49,6 +50,7 @@ async function connected(t, { parts = [], final = 100, reached = [100], now } = 
     if (typeof request === 'string') {
       assert.match(request, /^\/api\/devnet\?/);
       relayed.push(init.headers);
+      if (refusals.length) return new Response('', { status: refusals.shift() });
       const slot = reached.length > 1 ? reached.shift() : reached[0];
       return Response.json({ jsonrpc: '2.0', id: JSON.parse(Buffer.from(init.body)).id, result: { context: { slot, blockTime: 0 }, data: [], paginationToken: null } });
     }
@@ -60,7 +62,7 @@ async function connected(t, { parts = [], final = 100, reached = [100], now } = 
     return Response.json({ jsonrpc: '2.0', id: Number(id), result });
   });
   const session = await connectRoom({ role: 'owner', ownerSells: true, roomId: 'a', roomCredential: 'b', quantity: '10', payment: '0.002', wallets: () => [], now,
-    provider: { publicKey: me, signMessage: async message => new Uint8Array(await crypto.subtle.sign('Ed25519', pair.privateKey, message)) },
+    provider: { publicKey: me, signMessage: async message => { prompt(); return new Uint8Array(await crypto.subtle.sign('Ed25519', pair.privateKey, message)); } },
     read: async () => ({ owner: Buffer.from(getAddressEncoder().encode(me)).toString('hex'), guest: hex(2), parts }) });
   t.after(() => session.disconnect());
   return { session, reached, relayed };
@@ -108,4 +110,27 @@ test('requests to the privacy service carry the time the page names, not the clo
     assert.ok(Math.abs(headers.get('X-Opal-Time') - seconds) < 5, 'sent at ' + headers.get('X-Opal-Time') + ', not ' + seconds);
     assert.ok(Math.abs(headers.get('X-Opal-Expires') - seconds - 3600) < 5);
   }
+});
+
+test('a request that the privacy service refuses for a moment is asked again', async t => {
+  for (const status of [429, 502, 503]) {
+    const { session, relayed } = await connected(t, { refusals: [status] });
+    assert.equal(await session.balance(), '0 Test-TECH v2 · 0 Test-SOL');
+    assert.ok(relayed.length > 1);
+  }
+});
+
+test('a wallet that declines to connect to the privacy service is asked once, and says so itself', async t => {
+  let asked = 0;
+  const { session, relayed } = await connected(t, { prompt: () => { if (++asked > 1) throw Error('User rejected the request.'); } });
+  await assert.rejects(session.balance(), { message: 'User rejected the request.' });
+  assert.equal(asked, 2, 'once for the keys of the private balance and once for the connection');
+  assert.equal(relayed.length, 0);
+});
+
+test('two steps that start together ask the wallet once to connect to the privacy service', async t => {
+  let asked = 0;
+  const { session } = await connected(t, { prompt: () => { asked++; } });
+  await Promise.all([session.balance(), session.balance()]);
+  assert.equal(asked, 2, 'once for the keys of the private balance and once for the connection');
 });

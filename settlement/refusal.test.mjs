@@ -40,6 +40,14 @@ test('a privacy service that is behind Solana is told as waiting, not as a failu
     'The privacy service has not caught up with your last transaction yet. Nothing is lost. Try again in a minute.');
 });
 
+test('a privacy service that does not answer is told in words', () => {
+  for (const code of ['CLIENT_REQUEST', 'CLIENT_INDEXER']) {
+    const silent = retryable => new WalletError('WALLET_SYNC', { cause: new ClientError(code, { details: { method: 'getMerkleProofs', retryable } }) });
+    assert.equal(explained(silent(true)).message, 'The privacy service does not answer right now. Try again in a few seconds, nothing is sent twice.');
+    assert.match(explained(silent(false)).message, /^This step did not finish/);
+  }
+});
+
 test('an error of Solana Kit does not tell the person to run a command', () => {
   const http = new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, { headers: new Headers(), message: 'Internal Server Error', statusCode: 500 });
   assert.equal(explained(http).message, 'Solana did not accept this step (error 8100002, HTTP 500). Try it again in a few seconds, nothing is sent twice.');
