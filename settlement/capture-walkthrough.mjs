@@ -46,11 +46,18 @@ for(const w of [seller,buyer]){console.log(w.name,'swap signatures',w.stats.swap
  console.log(w.name,'receipt:',(await w.page.locator('#receipt').innerText().catch(()=>'none')).replace(/\s+/g,' ').slice(0,400));}
 signingTimeline(seller,buyer);
 console.log(done===2?'BOTH RECEIPTS':'NOT FINISHED');
+// OPAL_WITHDRAW=1 also takes out what each side received. The seller gets SOL and the buyer the token.
+// They go to different kinds of accounts, so only both together show that withdrawals work.
 if(done===2&&process.env.OPAL_WITHDRAW){
- await s.locator('#withdraw').click();
- await s.waitForFunction(()=>/Finalized|Confirmed|[1-9A-HJ-NP-Za-km-z]{80,}/.test(document.querySelector('#withdrawStatus').textContent)||document.querySelector('#error').textContent,null,{timeout:150000}).catch(()=>{});
- console.log('withdraw status:',await s.locator('#withdrawStatus').textContent(),'| error:',await s.locator('#error').textContent());
- await s.waitForTimeout(6000);await shot(seller,'after withdrawal','#receipt');
- console.log('seller own signatures',seller.stats.ownSignatures,'prompts',seller.stats.dialogs.slice(-1));
+ let withdrawn=0;
+ for(const w of [seller,buyer]){
+  await w.page.locator('#withdraw').click();
+  await w.page.waitForFunction(()=>/^Withdrawal confirmed/.test(document.querySelector('#withdrawStatus').textContent)||document.querySelector('#error').textContent,null,{timeout:150000}).catch(()=>{});
+  const status=await w.page.locator('#withdrawStatus').textContent();if(/^Withdrawal confirmed/.test(status))withdrawn++;
+  console.log(w.name,'withdraw status:',status,'| error:',await w.page.locator('#error').textContent());
+  await w.page.waitForTimeout(6000);await shot(w,'after withdrawal','#receipt');
+  console.log(w.name,'own signatures',w.stats.ownSignatures,'prompts',w.stats.dialogs.slice(-1));
+ }
+ console.log(withdrawn===2?'BOTH WITHDRAWN':'NOT WITHDRAWN');
 }
 await browser.close();

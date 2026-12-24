@@ -12,3 +12,13 @@ export function refusal({ label, err, logs = [], refreshed = false, net }) {
       : ' Set the wallet to Solana mainnet and try again.');
   return label + ' would fail on ' + net.short + ', so it was not sent.' + advice + ' ' + net.short + ' says: ' + why + (useful ? ' · ' + useful : '');
 }
+
+// The privacy SDK reports a failed step as a bare code and keeps the reasons inside the error. The
+// page shows the message, so the reasons belong in it. An error in plain words stays as it is.
+export function explained(error) {
+  if (!/^[A-Z]+(_[A-Z0-9]+)+$/.test(error?.message || '')) return error;
+  const said = [];
+  for (let at = error; at?.message && said.length < 6; at = at.cause)
+    said.push(String(at.message).slice(0, 160) + (at.details ? ' ' + JSON.stringify(at.details) : ''));
+  return Error('This step did not finish. Try it again, nothing is sent twice. The privacy SDK says: ' + said.join(' · '), { cause: error });
+}

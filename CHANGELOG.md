@@ -18,6 +18,8 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Fixed
 
+- “Withdraw to my wallet” failed for tokens, so a buyer could not move a received token out of the private balance. SOL was not affected and nothing was lost. The page compared the target of the withdrawal with the wallet address, but a token goes to the wallet's token account. The check now names the exact account for each coin.
+- A step that fails inside the privacy SDK now shows the reason. Before, the page showed only a code such as `WALLET_BUILD_WITHDRAWAL`.
 - The page itself used up about half of the time the seller has to sign: it asked the room, Solana and the wallet registry one after another, and some of it twice. It now asks everything at once, looks a fresh swap up directly on Solana instead of through the room service, and opens the wallet only while at least 12 seconds are left.
 - While a sent swap waited to become final, the seller's page still showed the countdown and the button to sign. It now shows the swap as submitted, and the receipt as soon as the swap is final.
 - The page promised the seller about a minute to sign after the buyer. Solana halved its block time during 2026, so it is about 30 seconds. The page, the room guide and the docs say so now.

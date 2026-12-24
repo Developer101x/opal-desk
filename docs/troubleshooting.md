@@ -95,6 +95,10 @@ The privacy service has not caught up with your last transaction yet. Wait a lit
 
 You approved a deposit, a registration or a withdrawal too late, and it was not sent. Press the same button again.
 
+> This step did not finish. Try it again, nothing is sent twice. The privacy SDK says:
+
+A deposit, a payment proof or a withdrawal stopped inside the privacy software. What follows names the reason, for example `WALLET_SYNC` while your private balance is still being read. Press the same button again after a few seconds. If the same text comes back, [open an issue](https://github.com/Developer101x/opal-desk/issues) and include that text. It never holds a key, but it can name a public wallet address.
+
 SOL in your wallet pays network fees. It does not pay for the swap until you deposit it into your private balance. The page names the amount that is missing on your side.
 
 ## Signing the swap

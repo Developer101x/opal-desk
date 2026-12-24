@@ -8,7 +8,8 @@ import {compileSwap,verifyPaymentOutput} from './swap.mjs';
 import {combineSettlementSignatures,verifySettlementSignature} from '../public/settlement-signatures.mjs';
 import {network} from './network.mjs';
 import {signingWindow} from './signing-window.mjs';
-import {refusal} from './refusal.mjs';
+import {explained,refusal} from './refusal.mjs';
+import {approveWithdrawal} from './withdrawal.mjs';
 const defaultMint='Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4';
 const hex=b=>Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
 const bytes=s=>Uint8Array.from(s.match(/../g)||[],v=>parseInt(v,16));
@@ -238,9 +239,7 @@ export async function connectRoom(ctx){
  }
  async function takeOut(out,amount){
    await client.attestProver();
-   const tx=await buildWithdrawalTransaction({client,wallet,keys,feePayer:me,recipient:me,asset:out,amount,approve({intent}){
-     insist(intent.kind==='withdrawal'&&intent.asset===out&&intent.amount===amount&&intent.recipient===me,'Withdrawal changed');return approveIntent(intent);
-   }});
+   const tx=await buildWithdrawalTransaction({client,wallet,keys,feePayer:me,recipient:me,asset:out,amount,approve:approveWithdrawal({owner:me,asset:out,amount})});
    return submitOwn(tx,'Withdrawal');
  }
  let local,receipt;
@@ -465,5 +464,7 @@ export async function connectRoom(ctx){
    if(local)return {stage:'prepare',text:'Your payment is prepared. Waiting for the other wallet to prepare.'};
    return {stage:'setup',step:'setup',text:pendingOwn.has('Deposit')?'A deposit from this browser is still pending. Select “Set up my payment” to check it. Nothing is deposited twice.':''};
  }
- return {register,deposit,prepare,authorize,settle,withdraw,cancel,balance,amounts,next,isSeller,address:me,disconnect:()=>keys.destroy()};
+ // What the page calls. A failed step says why, not only the code of the privacy SDK.
+ const step=run=>async()=>{try{return await run();}catch(error){throw explained(error);}};
+ return {register:step(register),deposit:step(deposit),prepare:step(prepare),authorize:step(authorize),settle:step(settle),withdraw:step(withdraw),cancel:step(cancel),next:step(next),balance,amounts,isSeller,address:me,disconnect:()=>keys.destroy()};
 }
