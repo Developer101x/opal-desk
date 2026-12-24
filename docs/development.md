@@ -89,6 +89,10 @@ CI compares this table and `.env.example` with what the functions read (`scripts
 
 To try a page that is not released yet against the deployed service, name its files: `OPAL_SERVE=desk.html,room.js,room.css,devnet-room.mjs`. They then come from this checkout.
 
+`settlement/cancel-walkthrough.mjs <output folder>` plays a swap that does not happen, with the same two wallets: both sides pay in, the buyer declines to sign, the seller cancels, and each side takes its deposit back.
+
+A room service that is not released yet runs beside the deployed one: start `settlement/local-rooms-api.py` with a throwaway `DATABASE_URL` and name it with `OPAL_LOCAL_ROOMS=http://127.0.0.1:8787`. It then stores the swap parts. Everything else, including the relay, stays with the deployment.
+
 ### After a verified swap
 
 `settlement/verified-swap.json` names the last two-wallet swap that finalized with this code: its signature and slot, the date, and the versions of the privacy SDK and `@solana/kit` it ran with. Update it whenever you repeat the swap. Two checks read it:

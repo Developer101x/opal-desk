@@ -14,17 +14,17 @@ About 1,960 lines at the commit under review (line counts as of 16 December 2026
 | --- | --- | --- | --- |
 | Swap construction | `settlement/swap.mjs` | 49 | Checks each leg's output against recipient, mint, amount and tree. Only the signer-authorized circuit is allowed. No public transfers or program data can be injected. |
 | Joint signing | `public/settlement-signatures.mjs` | 37 | Exactly two signers, buyer in slot 0. Each signature is verified over the locally compiled message. A peer cannot substitute message bytes. |
-| Browser settlement | `settlement/browser-room.mjs` (bundled to `public/devnet-room.mjs`) | 402 | Key derivation, including the HKDF fallback for wallets that won't sign the Rings derivation message. The relay session key. Checks on what a wallet may change in a transaction. Deposit, prepare, sign, settle and withdraw flows. Draft rounds and blockhash expiry. Resume state in `localStorage`. |
+| Browser settlement | `settlement/browser-room.mjs` (bundled to `public/devnet-room.mjs`) | 402 | Key derivation, including the HKDF fallback for wallets that won't sign the Rings derivation message. The relay session key. Checks on what a wallet may change in a transaction. Deposit, prepare, sign, settle, cancel and withdraw flows. Draft rounds and blockhash expiry. Resume state in `localStorage`. |
 | Private payment helper | `settlement/private-wallet.mjs` | 53 | Selecting inputs and proving a payment outside the browser. |
 | Network selection | `settlement/network.mjs`, `api/_network.py` | 145 | Mainnet locks. Domain separation of all signed messages. No way to mix networks between the page, the bundle and the service. |
-| Room service | `api/rooms.py` | 463 | Capability tokens, wallet-signed actions, quote revisions and acceptance, offer claiming, swap-part storage and conflict rules, settled-swap verification. Data stored and logged. |
+| Room service | `api/rooms.py` | 463 | Capability tokens, wallet-signed actions, quote revisions and acceptance, offer claiming, swap-part storage and conflict rules, cancellation, settled-swap verification. Data stored and logged. |
 | Privacy relay | `api/devnet.py`, `api/_keys.py` | 96 (175 since 19 December) | Refusal of small-order keys. Request authentication (room credential, wallet grant, session key), route allowlist, replay window and the per-wallet request budget, size limits, no open proxying of the Helius key, redirect handling. |
 | Room page | `public/room.js`, `public/wallet.js`, `public/amounts.js` | 773 | Amount parsing and units. What is shown before each signature, compared with what is signed. Invite-link fragment handling. Network label. Content-Security-Policy in `desk.html`. |
 
 ## Questions we want answered
 
 1. **Fund safety.** Can either party, the service or a third party with a room link end up with a transaction where one payment settles and the other doesn't? Or with a different amount, mint or recipient than the agreed terms?
-2. **Double spending in Opal's own flow.** Can retries, reloads, a second tab or a second signature round lead to a second deposit, a second swap, or a withdrawal that spends a prepared payment?
+2. **Double spending in Opal's own flow.** Can retries, reloads, a second tab or a second signature round lead to a second deposit, a second swap, or a withdrawal that spends a prepared payment? Cancelling withdraws the funds of a prepared payment on purpose: can a cancelled swap still settle, or a signed one be cancelled too early?
 3. **Signature misuse.** Can a message Opal asks a wallet to sign (quote, relay grant, key derivation, transaction) be replayed in another room, at another host or on another network, or used to move funds? Is the HKDF key fallback sound, and is its message clear to users?
 4. **Transaction changes by wallets.** Is the allowlist in `submitOwn` for wallet-added compute-budget and Lighthouse instructions strict enough?
 5. **Service trust.** What can a malicious or compromised Opal service do? Can it change terms, swap parts or the shown counterparty? Can it learn private amounts beyond what the README states?
@@ -38,7 +38,7 @@ About 1,960 lines at the commit under review (line counts as of 16 December 2026
 - Privacy Rings programs, circuits, prover, TEE and indexer (Helius). The reviewer should still check that Opal pins the signed TEE policy and verifies attestation the way Helius intends.
 - `@solana/kit` and wallet extensions themselves.
 - The marketing pages (`public/index.html`, `public/handbook.js`, `public/preview/`) and brand assets, except for the CSP and any script they share with the room.
-- Test harnesses and recording scripts (`settlement/*test*`, `capture-walkthrough.mjs`, `browser-resume-harness.mjs`, `devnet-v2-wallet.py`). They are useful as reproduction tools.
+- Test harnesses and recording scripts (`settlement/*test*`, `capture-walkthrough.mjs`, `cancel-walkthrough.mjs`, `browser-resume-harness.mjs`, `devnet-v2-wallet.py`). They are useful as reproduction tools.
 
 ## What we provide
 

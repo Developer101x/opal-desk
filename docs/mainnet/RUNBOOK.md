@@ -48,7 +48,7 @@ As a fallback, `OPAL_PAUSE=1` in the deployment's environment pauses too, whatev
 | Stopped (answers 503 "Opal Desk is paused…") | Still works |
 | --- | --- |
 | Opening a room or a public offer | Reading a room, its state and the agreed quote |
-| Taking a public offer | Declining an open quote |
+| Taking a public offer | Declining an open quote, cancelling an accepted swap |
 | Sending a quote | Reading the swap parts already stored |
 | Accepting a quote | Chain lookups: settlement status, settled swaps, network check |
 | Storing a new payment or swap signature (`swap_publish`) | The privacy relay (`/api/devnet`) and RPC proxy (`/api/rpc`), so deposits, balance reads and withdrawals keep running |
@@ -65,12 +65,15 @@ The public offer list shows no offers while paused. A swap that both wallets hav
 
 ### While Opal is up (paused or not)
 
-A wallet withdraws from the room page after its room's swap is final: the withdrawal button moves the received amount from the private balance to the same public wallet. A pause doesn't block this.
+A wallet withdraws from the room page after its room's swap is final: the withdrawal button moves the received amount from the private balance to the same public wallet.
 
-Known limits that the operator must keep in mind:
+If the swap does not happen, either side opens “Stop this swap” and presses “Cancel and take my deposit back”. That ends the swap for both sides, and the wallet's private balance of the asset it would have paid with goes back to the same public wallet. The other side sees the cancellation and gets the same button. Once a wallet has signed the swap, it has to wait until that signature has expired, about 30 seconds.
 
-- **Withdrawing a deposit when no swap happened.** The room page only offers a withdrawal after the room's swap is final, so a payment prepared for that swap is never spent twice. A wallet that deposited and then never swapped (the other side left, the room was paused or expired) can't withdraw that deposit through Opal today. The funds are safe in its private balance; see the next section. This is an open item in READINESS.md.
-- **Room expiry.** The relay only serves wallets of an accepted room for 24 hours after the room opened. After that, the room page can't reach the privacy services for that room.
+A pause blocks neither.
+
+Known limit that the operator must keep in mind:
+
+- **Room expiry.** The relay only serves wallets of an accepted room for 24 hours after the room opened. After that, the room page can't reach the privacy services for that room. A deposit left behind stays in the wallet's private balance. The wallet can take it back from its next accepted room, or as described in the next section.
 
 ### When Opal is down, or the room is gone
 

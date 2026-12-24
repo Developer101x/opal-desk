@@ -127,9 +127,21 @@ The operator has paused new trading. Rooms stay readable. See the [incident runb
 
 ## After a reload
 
-Reloading in the middle of a swap does not lose funds, but the page and the room can show different progress afterwards. Resuming an interrupted swap in the same room is not reliable yet and is the next piece of work ([readiness checklist](mainnet/READINESS.md)). If a room looks stuck after a reload, open a new room with the same person. What you deposited stays in your private balance.
+Reloading in the middle of a swap does not lose funds, but the page and the room can show different progress afterwards. Resuming an interrupted swap in the same room is not reliable yet and is the next piece of work ([readiness checklist](mainnet/READINESS.md)). If a room looks stuck after a reload, open a new room with the same person. What you deposited stays in your private balance and can pay for that swap.
 
-One limit to know: the page offers a withdrawal only after a room's swap is final. A deposit made for a swap that never happened stays in your private balance and can pay for a later swap, but the page cannot withdraw it on its own yet. This is listed as open work in the readiness checklist.
+## A swap that does not happen
+
+To stop a swap, open “Stop this swap” in the room and press “Cancel and take my deposit back”. That ends it for both sides. Your private balance goes back to your public wallet after you confirm the amount.
+
+> This swap was cancelled. Nothing was exchanged. Open a new room to trade.
+
+You or the other side stopped the swap. If you deposited for it, press “Take my deposit back” in that room.
+
+> You signed this swap and it can still settle. Wait until the time to sign has passed, then cancel.
+
+Your signature is valid for about 30 seconds. After that nothing can move any more, and you can cancel.
+
+A room closes after 24 hours. A deposit you left in it stays in your private balance. It pays for your next swap, or you take it back from your next room in the same way.
 
 ## Still stuck
 

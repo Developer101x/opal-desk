@@ -64,6 +64,8 @@ sequenceDiagram
 5. **Sign together.** Both payments go into one transaction. The buyer signs first, the seller second, and each signature is verified over the locally compiled message (`public/settlement-signatures.mjs`). Either both payments settle or neither does.
 6. **Receipt and withdrawal.** Both sides see the same signature and their own private balance. A withdrawal moves the received amount to the public wallet.
 
+**When it does not happen.** Either side can cancel an accepted swap. The browser stores a cancellation in the room first. From then on the service refuses payments and signatures for that room, and neither browser signs. Only then does the wallet withdraw its private balance, so a withdrawal never competes with the swap. A wallet that has signed must wait until its signature has expired, because until then the other side can still complete the swap.
+
 ## Networks and the mainnet lock
 
 One deployment serves one network, chosen by `OPAL_NETWORK` (default `devnet`). Each side has one network table: `settlement/network.mjs` for the browser and `api/_network.py` for the service. They hold the genesis hash, the token decimals, the signed-message prefixes, the early-access list and the trade-size cap, and a test keeps them in step.
@@ -72,7 +74,7 @@ Mainnet is described in those tables but locked twice: `MAINNET_RELEASE_APPROVED
 
 ## Stopping trading
 
-A `pause` row in the `opal_service_flags` table, or `OPAL_PAUSE=1`, makes the room service refuse new rooms, offers, quotes, acceptances and swap parts within ten seconds. Rooms stay readable. See the [runbook](mainnet/RUNBOOK.md).
+A `pause` row in the `opal_service_flags` table, or `OPAL_PAUSE=1`, makes the room service refuse new rooms, offers, quotes, acceptances and swap parts within ten seconds. Rooms stay readable, and a wallet can still cancel and withdraw. See the [runbook](mainnet/RUNBOOK.md).
 
 ## Data the service stores
 

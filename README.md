@@ -48,6 +48,8 @@ A holder offers a fixed amount of a coin for one total in SOL. One buyer answers
 4. The buyer signs the shared swap, then the seller signs the same transaction.
 5. Both sides see the same transaction signature and their own private balance. A withdrawal moves the received amount to the public wallet.
 
+If the swap does not happen, either side can cancel it and take its deposit back.
+
 <p align="center">
   <img src="public/walkthrough/3-buyer-terms.png" width="49%" alt="The buyer's view of a quote room on Devnet: the coin, the quantity and the total in SOL, shown before any wallet prompt.">
   <img src="public/walkthrough/7-buyer-receipt.png" width="49%" alt="The buyer's receipt after the swap: the shared transaction signature and the buyer's private balance.">
@@ -66,13 +68,14 @@ Settlement uses Solana Privacy Rings through `@heliuslabs/spr`. Opal adds the qu
 | Deposits and withdrawals | Everyone, on chain |
 | Swap transaction | The signing wallets and the program call are public on chain. Amounts are not shown |
 
-The service also sees wallet addresses and timing. More detail: [`docs/privacy.md`](docs/privacy.md).
+The service also sees wallet addresses, timing and whether an accepted swap was cancelled. More detail: [`docs/privacy.md`](docs/privacy.md).
 
 ## Known limits
 
 - The page limits an offer to what the wallet holds. The service does not check this yet.
 - The seller has about 30 seconds to sign after the buyer. The page counts them down. If the time passes, nothing moves and the buyer signs again.
 - Resuming a swap after a reload is not reliable yet. It is the next piece of work.
+- A room closes after 24 hours. A deposit left in it stays in the wallet's private balance and can be used or taken back from its next room.
 - Prices for real coins are only a reference, read from DexScreener.
 - Tested with Phantom on desktop and mobile. Solflare is untested. Withdrawals have run with the automated test adapter only.
 
