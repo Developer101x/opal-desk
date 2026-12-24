@@ -378,15 +378,19 @@ describe('room page', { concurrency: 3 }, () => {
     await press(seller, 'recheck');
     await sees(seller, 'error', 'This page is still busy with the last step.');
 
-    await seller.page.evaluate(() => { window.standIn.amounts = new Promise(() => {}); window.standIn.final(); });
+    await seller.page.evaluate(() => { window.standIn.amounts = new Promise(read => { window.standIn.read = read; }); window.standIn.final(); });
     await sees(seller, 'receipt', 'Swap finalized on Devnet');
     await sees(seller, 'receiptRows', signature);
+    // Until the new balance is read, the old one is not shown as if nothing had arrived.
+    for (const id of ['receiptRows', 'walletRows']) await sees(seller, id, 'Updating…');
     assert.deepEqual((await stages(seller)).on, []);
     await seller.page.waitForFunction(() => !document.getElementById('error').textContent);
     // The privacy service can take a minute to show the new balance. The withdrawal starts all the same.
     await sees(seller, 'receiptNote', 'Withdraw before this room closes on');
     await press(seller, 'withdraw');
     await sees(seller, 'withdrawStatus', 'Withdrawal confirmed');
+    await seller.page.evaluate(() => window.standIn.read());
+    await sees(seller, 'receiptRows', '0 SOL');
     const settled = async () => {
       await sees(seller, 'receiptNote', 'This swap is final, and what you received is in your public wallet.');
       assert.equal(await seller.page.locator('#withdraw').isVisible(), false, 'nothing is left to withdraw');

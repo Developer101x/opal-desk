@@ -83,6 +83,9 @@ let claimGone = false;
 let armed = false; // the buyer took the asked price in this tab and wants setup to follow acceptance
 let wallet = null; // {provider, name, address}
 const held = {sol:null, tech:null, privateSol:null, privateTech:null, error:''};
+// A swap or a withdrawal changed the private balance, and the new one is not read yet.
+let updating=false,changes=0;
+const balanceChanged=()=>{updating=true;changes++;};
 
 async function encrypt(part,data){
   const iv=random(12);
@@ -162,7 +165,8 @@ async function readPublic(){
 }
 async function readPrivate(){
   if(!session)return;
-  try{const own=await session.amounts();held.privateSol=own.sol;held.privateTech=own.tech;}catch{held.error='Private balance is still syncing. Nothing is lost. Read balances again in a moment.';}
+  const asked=changes;
+  try{const own=await session.amounts();held.privateSol=own.sol;held.privateTech=own.tech;if(asked===changes)updating=false;}catch{held.error='Private balance is still syncing. Nothing is lost. Read balances again in a moment.';}
   paintWallet();
 }
 // Whether this participant delivers TECH. Unknown on the start page until a side is chosen.
@@ -179,7 +183,7 @@ function paintWallet(){
     const pub=(value,fmt)=>value===null?unread:fmt(value);
     const privateNote=latest?.accepted?'Read after you connect your settlement wallet below. That asks for one signature, because only your key can decrypt it.'
       :'Opal can read it once an offer is accepted in this room. Reading asks for one wallet signature, because only your key can decrypt it.';
-    const priv=(value,fmt)=>value===null?'Not checked yet':fmt(value);
+    const priv=(value,fmt)=>updating?'Updating…':value===null?'Not checked yet':fmt(value);
     const list=[['Address',code(wallet.address),wallet.name],['Network','Solana '+NET.short+'','Opal reads '+NET.short+' only. Set your wallet to '+NET.short+' before you approve a transaction.']];
     if(sells!==true)list.push(['Public SOL',pub(held.sol,sol)],['Private SOL, spendable in a swap',priv(held.privateSol,sol),held.privateSol===null?privateNote:'Visible only to you.']);
     if(sells!==false)list.push(['Public '+nameOf(coin),pub(held.tech,tech)],['Private '+nameOf(coin)+', spendable in a swap',priv(held.privateTech,tech),held.privateTech===null?privateNote:'Visible only to you.']);
@@ -553,9 +557,9 @@ function showReceipt(signature){
   byId('receiptMine').textContent='You received '+(sells?pay:block)+' in your private balance and sent '+(sells?block:pay)+'.';
   const mine=sells?held.privateSol:held.privateTech;
   rows('receiptRows',[['Swap signature',link('https://solscan.io/tx/'+signature+NET.cluster,signature),'The same signature for both sides. Opens Solscan on '+NET.short+'.'],
-    ['Your private balance',mine===null?'Not checked yet':(sells?sol(held.privateSol):tech(held.privateTech)),mine===null?'Connect your settlement wallet to read it. Only you can see it.':'Visible only to you.']]);
+    ['Your private balance',updating?'Updating…':mine===null?'Not checked yet':(sells?sol(held.privateSol):tech(held.privateTech)),mine===null&&!updating?'Connect your settlement wallet to read it. Only you can see it.':'Visible only to you.']]);
   const out=did('withdrawn');show('withdraw',!out);show('withdrawTip',!out);
-  byId('receiptNote').textContent=out?'This swap is final, and what you received is in your public wallet.':'This swap is final. If your private balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again. Withdraw before this room closes on '+new Date(latest.expires).toLocaleString()+'. After that you need another accepted room to withdraw.';
+  byId('receiptNote').textContent=out?'This swap is final, and what you received is in your public wallet.':'This swap is final. While your private balance is updating, the privacy service is catching up. Do not pay or deposit again. Withdraw before this room closes on '+new Date(latest.expires).toLocaleString()+'. After that you need another accepted room to withdraw.';
   show('receipt',true);show('advance',false);show('advanceHint',false);paintStage('finalized');
 }
 byId('networkCheck').onclick = () => perform(async () => {
@@ -590,7 +594,7 @@ byId('withdraw').onclick=async()=>{
     if(!session)await bind();
     note.textContent='Reading your private balance. Right after a swap this can take up to a minute. Then confirm the amount on this page and approve one transaction in your wallet.';
     try{note.textContent=await session.withdraw();}catch(error){note.textContent='';throw error;}
-    noted('withdrawn',note.textContent);showReceipt();
+    noted('withdrawn',note.textContent);balanceChanged();showReceipt();
   });
   readPublic();readPrivate().then(()=>showReceipt());
 };
@@ -628,7 +632,7 @@ async function bind() {
     byId('swapStatus').textContent=msg;
     // Sending the swap and waiting until it is final is one long step, and no check runs meanwhile.
     if(stage){setWindow(stage);paintStage(stage);show('advance',false);byId('swapNext').textContent='';}
-    if(stage==='finalized')showReceipt(signature);
+    if(stage==='finalized'){balanceChanged();showReceipt(signature);paintWallet();}
   },provider,role,ownerSells:terms.side==='Sell',network:NET.name,decimals:A.ASSETS.TECH.decimals,mint:mintOf(coin),symbol:nameOf(coin),quantity:A.format(terms.units,'TECH'),payment:A.format(offer.lamports,'SOL'),wallets:()=>Array.from(standardWallets),// Asked in the page, not with a browser dialog: a dialog blocks the wallet and cannot be read by assistive tools reliably.
     confirm:(text,label,keep)=>new Promise(resolve=>{
       const yes=byId('depositYes'),no=byId('depositNo');yes.textContent=label||'Deposit now';no.textContent=keep||'Cancel';
@@ -674,7 +678,7 @@ async function bind() {
     // A tab in the background cannot open a wallet prompt on its own, so the tab title asks for attention.
     document.title=(step==='authorize'&&!done?'Sign now · ':'')+baseTitle;
     if(stage)paintStage(stage);
-    if(done&&signature){showReceipt(signature);if(!balanceRead){balanceRead=true;
+    if(done&&signature){if(!balanceRead)balanceChanged();showReceipt(signature);if(!balanceRead){balanceRead=true;
       // The privacy indexer can lag a few seconds behind the final swap, so the balance is read again.
       for(const wait of [0,8000,20000,40000])setTimeout(()=>{if(session)readPrivate().then(()=>showReceipt());},wait);}}
     byId('steps').dataset.shown=1+Number(byId('steps').dataset.shown||0);

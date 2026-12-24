@@ -121,7 +121,7 @@ The swap was prepared again, for example because the first draft expired. Sign t
 
 That step was already stored, usually because of a second click or a second tab. Reload the room. It shows the next step.
 
-> This swap is final. If your private balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again.
+> This swap is final. While your private balance is updating, the privacy service is catching up. Do not pay or deposit again.
 
 Both sides see the same transaction signature. You can look it up in an explorer.
 
