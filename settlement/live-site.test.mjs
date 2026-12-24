@@ -8,7 +8,7 @@ const origin = 'https://desk.example';
 const site = {
   'GET /desk.html': [200, '<title>Quote room · Opal Desk</title>'],
   'GET /devnet-room.mjs': [200, 'export{x as connectRoom};'],
-  'GET /api/network': [200, 'window.OPAL_NETWORK="devnet";\n'],
+  'GET /api/network': [200, 'window.OPAL_NETWORK="devnet";\nwindow.OPAL_SKEW=1798123456789-Date.now();\n'],
   'POST /api/rooms {"action":"settled"}': [200, '{"swaps":[]}'],
 };
 // `changes` replaces an answer: a status and body, an Error to throw, or a function of the try's number.

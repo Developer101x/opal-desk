@@ -16,7 +16,7 @@ const TRIES = 3, APART = 20_000;
 const PARTS = [
   ['Room page', '/desk.html', {}, text => text.includes('<title>Quote room · Opal Desk</title>')],
   ['Settlement code', '/devnet-room.mjs', {}, text => text.includes('connectRoom')],
-  ['Network', '/api/network', {}, text => text.trim() === 'window.OPAL_NETWORK="devnet";'],
+  ['Network', '/api/network', {}, text => text.startsWith('window.OPAL_NETWORK="devnet";')],
   ['Room service', '/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"action":"settled"}' },
     text => Array.isArray(JSON.parse(text).swaps)],
 ];
