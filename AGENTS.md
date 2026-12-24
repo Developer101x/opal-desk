@@ -26,7 +26,8 @@ Opal Desk is a Solana **Devnet preview** of private quote rooms: two wallets agr
 | Amount parsing and units | `public/amounts.js` |
 | Rooms, quotes, offers, swap parts, kill switch | `api/rooms.py` |
 | Network table and mainnet lock | `settlement/network.mjs`, `api/_network.py` (keep them in step) |
-| Relay to the privacy service | `api/devnet.py` |
+| Relay to the privacy service, per-wallet request budget | `api/devnet.py` |
+| Which keys count as a wallet (small-order keys are refused) | `api/_keys.py` |
 | Keyed RPC with a method allowlist | `api/rpc.py` |
 
 How these fit together: [docs/architecture.md](docs/architecture.md).

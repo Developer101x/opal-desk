@@ -32,6 +32,10 @@ NETWORKS = {
         "integration_wallets": frozenset({
             "ZJkXbhxpujfYk8efna5AXCMcxLG11dmPmm9zmyeNSET", "GkdJ1FDPjwwWpoz74GV22BiuujYG8ExZM5tdksCQWrqr",
             "HDztFeXQ88jiEiKgFnmc7XjiKsYjsmXJuwpHVSVjU3Cs", "CezetRQXpEeu5kU8zRyyxc6yfYKzBcvffb7DvJVkx2k5"}),
+        # Coins a public offer may name, as the ids in public/room.js. Each has a Devnet test token.
+        "coins": frozenset({"tech", "bopzop", "mermail", "digitaldon"}),
+        # Relay requests one wallet may make per minute (api/devnet.py). A swap needs far fewer.
+        "relay_requests_per_minute": 600,
         # Devnet is open to every wallet.
         "early_access_wallets": frozenset(),
         # No trade-size cap for test assets.
@@ -50,6 +54,9 @@ NETWORKS = {
         "quote_domain": "Opal Desk | Mainnet quote | No transfer",
         # No room-less relay access on mainnet.
         "integration_wallets": frozenset(),
+        # Only coins whose real mint is confirmed (public/room.js). DigitalDon has none yet.
+        "coins": frozenset({"tech", "bopzop", "mermail"}),
+        "relay_requests_per_minute": 600,
         # Early access: on mainnet only the wallets named in the deployment's
         # OPAL_EARLY_ACCESS_WALLETS (comma-separated addresses) may sign room actions (create, quote,
         # accept, claim). The addresses stay out of the repository. None means "nobody" until

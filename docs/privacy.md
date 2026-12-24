@@ -11,7 +11,7 @@ Opal Desk makes the **price** of a trade private between the two traders. It doe
 | Coin, side and quantity of a public offer | Everyone |
 | Deposits and withdrawals | Everyone, on chain |
 | Swap transaction | The signing wallets and the program call are public on chain. Amounts are not shown |
-| Wallet addresses and timing of room actions | The service |
+| Wallet addresses and timing of room actions and relay requests | The service |
 
 ## Invite-only rooms
 
@@ -21,6 +21,7 @@ What follows from that:
 
 - **The link is the secret.** Anyone who gets the full link can read the quote. Send it over a channel you trust, and do not paste it into an issue or a screenshot.
 - The service still sees which wallets acted in the room and when.
+- To limit how much of the privacy provider's quota one wallet can use, the relay counts each wallet's requests per minute. It keeps a hash of the wallet address, the minute and the count for five minutes, and nothing about what was requested.
 - The room page sends no referrer, and the site loads no third-party scripts or analytics that could capture the link.
 
 ## Public offers

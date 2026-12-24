@@ -8,13 +8,45 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.error import HTTPError
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _network import active_network, helius_key  # noqa: E402
+from _keys import wallet_key  # noqa: E402
 
 READS = {"getUserRecords", "getEncryptedUtxosByTags", "getShieldedTransactionsByTags", "getShieldedTransactionsByNullifiers", "getShieldedTransactionsBySignature", "getMerkleProofs", "getNonInclusionProofs"}
 HEADERS = ("Content-Type", "Spr-Tee", "Spr-Tee-Enc", "Spr-Tee-Ciphertext", "X-Sync", "X-Async")
+
+class OverBudget(Exception):
+    pass
+
+
+_budget_table = False
+
+
+def within_budget(db, wallet, limit):
+    """Counts one request against this wallet's minute. False once the minute's budget is spent.
+
+    A signed request stays valid for 60 seconds, and its time stamp is in whole seconds, so two
+    honest reads in the same second can be identical and a repeat cannot simply be refused. Each
+    request is counted instead, which bounds
+    what a captured request, or a wallet, can spend of the provider quota. Rows live five minutes
+    and hold a hash of the wallet, the minute and the count.
+    """
+    global _budget_table
+    if not _budget_table:
+        if not db.execute("SELECT to_regclass('opal_relay_use')").fetchone()[0]:
+            db.execute("SELECT pg_advisory_xact_lock(724025)")
+            db.execute("""CREATE TABLE IF NOT EXISTS opal_relay_use(wallet text NOT NULL, minute bigint NOT NULL,
+                requests integer NOT NULL, PRIMARY KEY(wallet,minute))""")
+        _budget_table = True
+    minute = int(time.time()) // 60
+    used = db.execute("""INSERT INTO opal_relay_use AS u(wallet,minute,requests) VALUES(%s,%s,1)
+        ON CONFLICT(wallet,minute) DO UPDATE SET requests=u.requests+1 RETURNING requests""",
+        (hashlib.sha256(wallet.encode()).hexdigest(), minute)).fetchone()[0]
+    if used == 1:
+        db.execute("DELETE FROM opal_relay_use WHERE minute<%s", (minute - 5,))
+    return used <= limit
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
@@ -49,7 +81,7 @@ class handler(BaseHTTPRequestHandler):
             key = 0
             for char in owner:
                 key = key*58 + "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".index(char)
-            wallet = Ed25519PublicKey.from_public_bytes(key.to_bytes(32,"big"))
+            wallet = wallet_key(key.to_bytes(32,"big"))  # Refuses small-order keys.
             session = self.headers.get("X-Opal-Session","")
             if session:
                 # A room wallet signs one grant for a short-lived session key, which then signs each request.
@@ -58,18 +90,29 @@ class handler(BaseHTTPRequestHandler):
                     raise ValueError()
                 grant = "\n".join((net["relay_grant"], room, owner, session, expires)).encode()
                 wallet.verify(bytes.fromhex(self.headers["X-Opal-Grant"]),grant)
-                Ed25519PublicKey.from_public_bytes(bytes.fromhex(session)).verify(bytes.fromhex(self.headers["X-Opal-Sig"]),msg)
+                wallet_key(bytes.fromhex(session)).verify(bytes.fromhex(self.headers["X-Opal-Sig"]),msg)
             else:
                 wallet.verify(bytes.fromhex(self.headers["X-Opal-Sig"]),msg)
-            if room:
-                digest = hashlib.sha256(credential[7:].encode()).hexdigest()
-                with psycopg.connect(os.environ["DATABASE_URL"],connect_timeout=5) as db:
+            seat = key.to_bytes(32,"big").hex()
+            with psycopg.connect(os.environ["DATABASE_URL"],connect_timeout=5) as db:
+                if room:
+                    digest = hashlib.sha256(credential[7:].encode()).hexdigest()
                     match = db.execute("""SELECT 1 FROM opal_rooms r JOIN opal_signers s ON s.room=r.id
                         WHERE r.id=%s AND r.accepted AND r.expires>now() AND
                         ((r.owner_hash=%s AND s.creator=%s) OR (r.guest_hash=%s AND s.trader=%s))""",
-                        (room,digest,key.to_bytes(32,"big").hex(),digest,key.to_bytes(32,"big").hex())).fetchone()
+                        (room,digest,seat,digest,seat)).fetchone()
                     if not match:
                         raise ValueError()
+                # Only a request that passed every check above is counted, so nobody else can
+                # spend a wallet's budget.
+                if not within_budget(db, seat, net["relay_requests_per_minute"]):
+                    raise OverBudget()
+        except OverBudget:
+            self.send_response(429)
+            self.send_header("Retry-After","60")
+            self.send_header("Cache-Control","no-store")
+            self.end_headers()
+            return
         except Exception:
             self.send_error(403)
             return
