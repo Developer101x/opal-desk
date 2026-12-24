@@ -96,10 +96,18 @@ async function decrypt(part,value){
   const bytes=unpack(value);
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:ascii.encode(id+part)},key,bytes.slice(12))));
 }
+// A room is gone 24 hours after it was opened. A page that is still open says so and stops asking.
+const CLOSED='This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened. What you paid in or received stays in your private balance.';
+let closed=false;
+function refusal(response,result,otherwise){
+  if(response.status===403&&result.error==='Room unavailable.')closed=true;
+  const error=Error(closed?CLOSED:result.error||otherwise);error.status=response.status;return error;
+}
+const sayClosed=error=>{if(closed)byId('error').textContent=error.message;};
 async function api(action,extra={}){
   const response=await fetch('/api/rooms',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...(action==='create'?{}:{Authorization:'Bearer '+token})},body:JSON.stringify({id,action,...extra})});
   const result=await response.json().catch(()=>({}));
-  if(!response.ok){const error=Error(result.error||'The room service did not answer. Try again.');error.status=response.status;throw error;}
+  if(!response.ok)throw refusal(response,result,'The room service did not answer. Try again.');
   return result;
 }
 async function perform(fn){
@@ -408,6 +416,7 @@ function paint(){
   paintWallet();
 }
 function tick(){
+  if(closed){byId('deadline').textContent='';return;}
   const left=latest&&latest.fresh&&!latest.accepted&&latest.deadline?Date.parse(latest.deadline)-(Date.now()+skew):0;
   if(left>0){const s=Math.ceil(left/1000);byId('deadline').textContent='Open for '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' more, until '+new Date(Date.parse(latest.deadline)-skew).toLocaleTimeString()+'.';}
   else{byId('deadline').textContent='';if(latest?.fresh&&!latest.accepted&&!busy)perform(refresh);}
@@ -488,10 +497,9 @@ if(location.hash){
   [id,token,rawKey,inviteToken]=location.hash.slice(1).split('.');
   perform(async()=>{
     if(!/^[a-f0-9]{32}$/.test(id||'')||!/^[a-f0-9]{64}$/.test(token||'')||!rawKey)throw Error('This link is incomplete. Ask for the invitation again and open the whole link, including everything after the # sign.');
-    try{key=await keyFor(rawKey);await refresh();}
-    catch(e){if(e.status===403)throw Error('This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened. What you paid in or received stays in your private balance.');throw e;}
+    key=await keyFor(rawKey);await refresh();
   });
-  setInterval(()=>{if(!document.hidden&&latest&&!latest.accepted&&key&&!busy)refresh().catch(()=>{});},3000);
+  setInterval(()=>{if(!closed&&!document.hidden&&latest&&!latest.accepted&&key&&!busy)refresh().catch(sayClosed);},3000);
   setInterval(()=>{if(latest)tick();},1000);
 }
 addEventListener('hashchange',()=>location.reload());
@@ -622,7 +630,7 @@ async function bind() {
   const module=await import('/devnet-room.mjs');
   async function exchange(action,extra={}) {
     const response=await fetch('/api/rooms?flow=swap',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({id,action,...extra})});
-    const result=await response.json();if(!response.ok)throw Error(result.error||'Swap unavailable');return result;
+    const result=await response.json();if(!response.ok)throw refusal(response,result,'Swap unavailable');return result;
   }
   const role=latest.role;
   const pendingParts=new Map();
@@ -661,7 +669,7 @@ async function bind() {
         if(!payload)throw Error((await result.json()).error||'Swap unavailable');
         part={value:await decrypt(label,payload),payload};pendingParts.set(phase,part);
       }else if(result.status===400&&phase.includes('/'))throw Error('This room service cannot store a re-signed swap yet. Open a new room to trade.');
-      else if(!result.ok)throw Error((await result.json()).error||'Swap unavailable');
+      else if(!result.ok)throw refusal(result,await result.json(),'Swap unavailable');
       return part.value;
     }
   });
@@ -763,7 +771,7 @@ async function bind() {
   // Timers of a background tab can drop to one per minute, which is longer than a signature lives.
   // A worker's timer is not slowed that way, so it sets the pace; the page timer is the fallback.
   let checking=false,checked=0;
-  const check=()=>{if(!watching||busy||checking||Date.now()-checked<2500)return;checking=true;checked=Date.now();showNext().catch(()=>{}).finally(()=>{checking=false;});};
+  const check=()=>{if(!watching||closed||busy||checking||Date.now()-checked<2500)return;checking=true;checked=Date.now();showNext().catch(sayClosed).finally(()=>{checking=false;});};
   let ticker=null;try{ticker=new Worker('/tick.js');ticker.onmessage=check;ticker.onerror=()=>{ticker=null;};}catch{}
   const watch=setInterval(check,5000);
   const clear=()=>{clearInterval(watch);clearInterval(countdown);ticker?.terminate();document.title=baseTitle;session.disconnect();session=null;swapStage='';guide=null;status.textContent='';show('steps',false);byId('bindWallet').disabled=false;for(const name of steps)byId(name).disabled=true;byId('advance').disabled=false;byId('advance').textContent='Connect and set up my payment';};

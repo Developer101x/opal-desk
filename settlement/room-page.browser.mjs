@@ -33,7 +33,8 @@ export async function connectRoom(ctx) {
   };
   return { isSeller: (role === 'owner') === ownerSells, disconnect() {},
     // A draft given 30 seconds has 27 left at a check three seconds later.
-    next: async () => { const { until, ...next } = stand.next; stand.log.push('check ' + next.draft); return until ? { ...next, secondsLeft: Math.max(0, Math.round((until - Date.now()) / 1000)) } : next; },
+    // Every check reads the room first, as the real session does.
+    next: async () => { await ctx.read(); const { until, ...next } = stand.next; stand.log.push('check ' + next.draft); return until ? { ...next, secondsLeft: Math.max(0, Math.round((until - Date.now()) / 1000)) } : next; },
     amounts: async () => { await stand.amounts; return { tech: 0n, sol: 0n, registered: true }; }, register: step('register'), deposit: step('deposit'),
     prepare: step('prepare', { stage: 'prepare', text: 'Your payment is prepared.' }),
     authorize: step('authorize', { stage: 'signed', text: 'Signed.' }), settle: step('settle'),
@@ -286,6 +287,25 @@ describe('room page', { concurrency: 3 }, () => {
     await visitor.page.goto(site.origin + '/desk.html?closed#' + ['a'.repeat(32), 'b'.repeat(64), 'A'.repeat(43)].join('.'));
     await sees(visitor, 'error', 'Rooms close 24 hours after they are opened. What you paid in or received stays in your private balance.');
     assert.deepEqual(visitor.trouble.splice(0), ['Console: Failed to load resource: the server responded with a status of 403 (Forbidden)']);
+  });
+
+  test('a page left open says when its room has closed, and stops asking the service', async t => {
+    const waiting = await person(t, 'waiting seller'), { buyer } = await agreed(t);
+    await openRoom(waiting, { qty: '10', ask: '0.001' });
+    for (const who of [waiting, buyer]) {
+      let asked = 0;
+      // What the service answers once the 24 hours are over.
+      await who.context.route(site.origin + '/api/rooms**', route => {
+        if (route.request().postDataJSON().action !== 'reference_price') asked++;
+        return route.fulfill({ status: 403, json: { error: 'Room unavailable.' } });
+      });
+      await sees(who, 'error', 'This room is closed or the link is not valid any more.');
+      const before = asked;
+      await who.page.waitForTimeout(7000);
+      assert.equal(asked, before, who.name + ': no more requests');
+      assert.ok((await who.page.locator('#error').textContent()).startsWith('This room is closed'), 'the message stays');
+      assert.ok(who.trouble.splice(0).every(line => line.includes('403 (Forbidden)')));
+    }
   });
 
   test('the settlement panel asks each wallet in turn and ends with the receipt', async t => {
