@@ -91,6 +91,10 @@ The reference price comes from a public market feed and is only a guide. The roo
 
 The privacy service has not caught up with your last transaction yet. Wait a little and read the balances again. Do not deposit again.
 
+> A transaction is valid for about 30 seconds after your wallet shows it. Start it again and approve it in that time.
+
+You approved a deposit, a registration or a withdrawal too late, and it was not sent. Press the same button again.
+
 SOL in your wallet pays network fees. It does not pay for the swap until you deposit it into your private balance. The page names the amount that is missing on your side.
 
 ## Signing the swap
@@ -107,7 +111,9 @@ That step was already stored, usually because of a second click or a second tab.
 
 Both sides see the same transaction signature. You can look it up in an explorer.
 
-The buyer signs first, then the seller within about a minute. If the minute passes, nothing moves and the buyer signs again.
+> The time to sign has passed. Nothing moved. The buyer can sign again in a moment.
+
+The buyer signs first, then the seller within about 30 seconds. The page counts them down. Solana takes a signed transaction for 150 blocks only, and it halved its block time in 2026, so this was about a minute before. Have both wallets unlocked and both pages open before the buyer signs. A swap that ran out of time moved nothing, and the same room continues with a new signature.
 
 ## The service
 

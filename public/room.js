@@ -495,7 +495,7 @@ function paintPath(owner,sells,other,verb){
     [namer+(owner?' names':' name')+' one total in SOL','A signed message. It moves no funds.'],
     [decider+(owner?' accept or decline':' accepts or declines'),'Accepting locks the terms. It is still not a payment.'],
     ['Each side funds its own private balance','Below on this page: connect, register once, then deposit '+(sells?'the '+coin.symbol+' you sell':'the SOL you pay')+'. The deposit is public on Solscan.'],
-    ['Both wallets sign the same swap','The buyer signs first, then the seller within about a minute. Both payments move together or not at all.'],
+    ['Both wallets sign the same swap','The buyer signs first, then the seller within about 30 seconds. Both payments move together or not at all.'],
     ['Finalized','Both sides see the same signature and their own private balance.']];
   const list=byId('path');list.replaceChildren(...steps.map(([title,note],i)=>{
     const li=document.createElement('li'),b=document.createElement('b'),span=document.createElement('span');
@@ -612,9 +612,10 @@ async function bind() {
   // Shows the one step that is valid now, from the room and Devnet rather than from this tab.
   let watching=true;
   async function showNext(own){
-    const {step,text,done,stage,signature}=await session.next();
+    const {step,text,done,stage,signature,draft,secondsLeft}=await session.next();
     if(busy&&!own)return;
     paintAdvance({step,done,stage});
+    setWindow(stage,secondsLeft);
     for(const name of steps)byId(name).disabled=step==='setup'?['authorize','settle'].includes(name):name!==step;
     byId('swapNext').textContent=text;
     // A tab in the background cannot open a wallet prompt on its own, so the tab title asks for attention.
@@ -625,9 +626,24 @@ async function bind() {
       for(const wait of [0,8000,20000,40000])setTimeout(()=>{if(session)readPrivate().then(()=>showReceipt());},wait);}}
     byId('steps').dataset.shown=1+Number(byId('steps').dataset.shown||0);
     if(done)watching=false;
-    else if(guided&&!own)auto({step,stage});
+    else if(guided&&!own)auto({step,stage,draft,secondsLeft});
   }
-  let balanceRead=false,funded=false,bothSigned=0,prompted=0,retried=0,buyerAsked=false;
+  // A signed draft settles within a fixed number of blocks. The session says how many seconds that
+  // still is at every check, and the page counts down in between.
+  let closes=0,windowFor='';
+  function setWindow(stage,secondsLeft){
+    const next=secondsLeft===undefined?0:Date.now()+secondsLeft*1000;
+    if(!next||Math.abs(next-closes)>2000)closes=next; // Small corrections would make the number jump.
+    windowFor=stage==='signed'?'to submit the swap':session.isSeller?'for you to sign':'for the seller to sign';
+    paintWindow();
+  }
+  function paintWindow(){
+    const left=Math.ceil((closes-Date.now())/1000);
+    byId('signingWindow').textContent=left>0?'About '+left+' seconds left '+windowFor+'.':'The time to sign has passed. Nothing moved. The buyer can sign again in a moment.';
+    show('signingWindow',!!closes);
+  }
+  const countdown=setInterval(()=>{if(closes)paintWindow();},1000);
+  let balanceRead=false,funded=false,bothSigned=0,askedFor='',retried=0,buyerAsked=false;
   const say=text=>{byId('swapStatus').textContent=text;};
   function paintAdvance({step,done,stage}){
     const label=done?'':step==='setup'?'Set up my payment':step==='authorize'?(session.isSeller?'Sign and submit shared swap':'Sign shared swap')
@@ -647,8 +663,9 @@ async function bind() {
         catch(error){if(!/^Waiting for the other wallet/.test(error.message))throw error;say(error.message+' This page continues on its own.');return;}
         continue;
       }
+      if(now.step==='authorize')askedFor=now.draft;
       say(await session[now.step]());
-      // The seller signs last. The signatures are valid for about a minute, so the same approval also submits.
+      // The seller signs last and the signatures run out soon, so the same approval also submits.
       if(now.step==='authorize'&&session.isSeller){say('Swap signed by both wallets. Submitting to '+NET.short+'…');say(await session.settle());}
       return;
     }
@@ -656,7 +673,7 @@ async function bind() {
   const after=()=>{showNext(true).catch(()=>{});readPublic();readPrivate().then(()=>{if(!byId('receipt').hidden)showReceipt();});};
   const quietly=()=>perform(run).then(after);
   // Steps that need no decision from this person continue without a click, once they chose the guided way.
-  function auto({step,stage}){
+  function auto({step,stage,draft,secondsLeft}){
     const now=Date.now();
     bothSigned=stage==='signed'?bothSigned+1:0;
     // Payment funded, the other wallet was not registered yet: try again every ten seconds.
@@ -665,8 +682,8 @@ async function bind() {
     else if(step==='settle'&&bothSigned>=2&&now-retried>10000){retried=now;quietly();}
     // Both payments are ready: the buyer who chose the guided way is asked to sign once, without another click.
     else if(step==='authorize'&&!session.isSeller&&stage==='buyer'&&!buyerAsked&&!document.hidden){buyerAsked=true;quietly();}
-    // The buyer signed: the seller has about a minute, so the wallet is asked right away, once per draft.
-    else if(step==='authorize'&&session.isSeller&&!document.hidden&&now-prompted>70000){prompted=now;quietly();}
+    // The buyer signed: the seller's wallet is asked right away, once per draft, while there is time to approve.
+    else if(step==='authorize'&&session.isSeller&&!document.hidden&&draft!==askedFor&&secondsLeft>=8)quietly();
   }
   guide={run,after};show('advanceHint',false);
   show('steps',true);byId('bindWallet').disabled=true;
@@ -674,7 +691,7 @@ async function bind() {
   for(const name of steps)byId(name).onclick=async()=>{
     await perform(async()=>{
       byId('swapStatus').textContent=await session[name]();
-      // The seller signs last. The signatures are valid for about a minute, so the same approval also submits.
+      // The seller signs last and the signatures run out soon, so the same approval also submits.
       if(name==='authorize'&&session.isSeller){byId('swapStatus').textContent='Swap signed by both wallets. Submitting to '+NET.short+'…';byId('swapStatus').textContent=await session.settle();}
     });
     showNext(true).catch(()=>{});
@@ -683,14 +700,14 @@ async function bind() {
   // A failed first read must not stop the periodic check below.
   await showNext(true).catch(()=>{byId('swapNext').textContent='Reading the settlement state from '+NET.short+' again. This can take a few seconds.';});
   readPrivate().then(()=>{if(!byId('receipt').hidden)showReceipt();});
-  // Also runs in a background tab: the other wallet's signature is only valid for about a minute.
+  // Also runs in a background tab: the other wallet's signature is only valid for about 30 seconds.
   // Timers of a background tab can drop to one per minute, which is longer than a signature lives.
   // A worker's timer is not slowed that way, so it sets the pace; the page timer is the fallback.
   let checking=false,checked=0;
   const check=()=>{if(!watching||busy||checking||Date.now()-checked<2500)return;checking=true;checked=Date.now();showNext().catch(()=>{}).finally(()=>{checking=false;});};
   let ticker=null;try{ticker=new Worker('/tick.js');ticker.onmessage=check;ticker.onerror=()=>{ticker=null;};}catch{}
   const watch=setInterval(check,5000);
-  const clear=()=>{clearInterval(watch);ticker?.terminate();document.title=baseTitle;session.disconnect();session=null;guide=null;status.textContent='';show('steps',false);byId('bindWallet').disabled=false;for(const name of steps)byId(name).disabled=true;byId('advance').disabled=false;byId('advance').textContent='Connect and set up my payment';};
+  const clear=()=>{clearInterval(watch);clearInterval(countdown);ticker?.terminate();document.title=baseTitle;session.disconnect();session=null;guide=null;status.textContent='';show('steps',false);byId('bindWallet').disabled=false;for(const name of steps)byId(name).disabled=true;byId('advance').disabled=false;byId('advance').textContent='Connect and set up my payment';};
   // Wallets also emit these events while they show a prompt. The session ends only when the
   // wallet really left or switched to another account.
   const bound=pub.toString();

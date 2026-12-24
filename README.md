@@ -71,7 +71,7 @@ The service also sees wallet addresses and timing. More detail: [`docs/privacy.m
 ## Known limits
 
 - The page limits an offer to what the wallet holds. The service does not check this yet.
-- The seller has about a minute to sign after the buyer. If it passes, nothing moves and the buyer signs again.
+- The seller has about 30 seconds to sign after the buyer. The page counts them down. If the time passes, nothing moves and the buyer signs again.
 - Resuming a swap after a reload is not reliable yet. It is the next piece of work.
 - Prices for real coins are only a reference, read from DexScreener.
 - Tested with Phantom on desktop and mobile. Solflare is untested. Withdrawals have run with the automated test adapter only.

@@ -2,15 +2,15 @@
 """Check that every message quoted in docs/troubleshooting.md is still shown by the code.
 
 A line that starts with "> " in that file is a message the page or the room service shows.
-Each one must appear word for word in public/room.js or api/rooms.py, so the guide cannot
-drift from what users see. Run with `python3 -I scripts/check-doc-messages.py`.
+Each one must appear word for word in one of the SOURCES below, so the guide cannot drift from
+what users see. Run with `python3 -I scripts/check-doc-messages.py`.
 """
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUIDE = "docs/troubleshooting.md"
-SOURCES = ("public/room.js", "api/rooms.py")
+SOURCES = ("public/room.js", "api/rooms.py", "settlement/browser-room.mjs", "settlement/refusal.mjs")
 
 
 def read(path):

@@ -23,8 +23,15 @@ export async function connectRoom(ctx) {
   const { role, ownerSells, network, decimals, mint, symbol, quantity, payment } = ctx;
   const stand = window.standIn = { ctx, ran: [], next: { stage: 'setup', step: 'setup', text: '' },
     handed: { role, ownerSells, network, decimals, mint, symbol, quantity, payment } };
-  const step = (name, next) => async () => { stand.ran.push(name); if (next) stand.next = next; return name + ' ran'; };
-  return { isSeller: (role === 'owner') === ownerSells, next: async () => stand.next, disconnect() {},
+  const step = (name, next) => async () => {
+    stand.ran.push(name);
+    if (stand.declined === name) throw Error('The wallet declined.');
+    if (next) stand.next = next;
+    return name + ' ran';
+  };
+  return { isSeller: (role === 'owner') === ownerSells, disconnect() {},
+    // A draft given 30 seconds has 27 left at a check three seconds later.
+    next: async () => { const { until, ...next } = stand.next; return until ? { ...next, secondsLeft: Math.max(0, Math.round((until - Date.now()) / 1000)) } : next; },
     amounts: async () => ({ tech: 0n, sol: 0n, registered: true }), register: step('register'), deposit: step('deposit'),
     prepare: step('prepare', { stage: 'prepare', text: 'Your payment is prepared.' }),
     authorize: step('authorize', { stage: 'signed', text: 'Signed.' }), settle: step('settle'), withdraw: step('withdraw') };
@@ -118,6 +125,11 @@ async function agreed(t, { qty = '1234.5', ask = '0.0345' } = {}) {
   for (const who of [seller, buyer]) await who.page.waitForFunction(() => window.standIn?.ran.includes('prepare'));
   return { seller, buyer, invitation };
 }
+// What the stand-in reports as this wallet's next step, and the steps the page has run so far.
+const report = (who, { secondsLeft, ...next }) => who.page.evaluate(([next, secondsLeft]) => {
+  window.standIn.next = secondsLeft === undefined ? next : { ...next, until: Date.now() + secondsLeft * 1000 };
+}, [next, secondsLeft]);
+const ran = who => who.page.evaluate(() => window.standIn.ran.join(' '));
 
 describe('room page', { concurrency: 3 }, () => {
   test('an invited buyer names a total, is declined, and then takes the asking price', async t => {
@@ -233,8 +245,6 @@ describe('room page', { concurrency: 3 }, () => {
 
   test('the settlement panel asks each wallet in turn and ends with the receipt', async t => {
     const { seller, buyer } = await agreed(t, { qty: '1000', ask: '0.035' });
-    const report = (who, next) => who.page.evaluate(next => { window.standIn.next = next; }, next);
-    const ran = who => who.page.evaluate(() => window.standIn.ran.join(' '));
     const stages = who => who.page.evaluate(() => Object.fromEntries(['done', 'on'].map(mark =>
       [mark, Array.from(document.querySelectorAll('#stages [data-' + mark + ']'), stage => stage.textContent)])));
     await sees(buyer, 'swapNext', 'Your payment is prepared.');
@@ -253,7 +263,7 @@ describe('room page', { concurrency: 3 }, () => {
     assert.deepEqual(await stages(buyer), { done: ['Set up payments', 'Waiting for buyer signature', 'Waiting for seller signature'], on: [] });
 
     // The seller signs second, and the same approval submits the swap.
-    await report(seller, { stage: 'seller', step: 'authorize', text: 'The SOL buyer signed. Sign the same swap now.' });
+    await report(seller, { stage: 'seller', step: 'authorize', text: 'The SOL buyer signed. Sign the same swap now.', draft: 'one', secondsLeft: 30 });
     await seller.page.waitForFunction(() => window.standIn.ran.includes('settle'));
     assert.equal(await ran(seller), 'register deposit prepare authorize settle');
 
@@ -266,5 +276,37 @@ describe('room page', { concurrency: 3 }, () => {
     // The receipt is still there after a reload, before any wallet is connected to settlement again.
     await buyer.page.reload();
     await sees(buyer, 'receiptMine', 'You received 1,000 Test-TECH v3');
+  });
+
+  test('the seller sees the time run down and is asked once for each draft the buyer signs', async t => {
+    const { seller, buyer } = await agreed(t);
+    const toSign = (draft, secondsLeft) => ({ stage: 'seller', step: 'authorize', text: 'The SOL buyer signed. Sign the same swap now.', draft, secondsLeft });
+    const seconds = async who => Number((await who.page.locator('#signingWindow').innerText()).match(/About (\d+) seconds left/)[1]);
+    const asked = async who => (await ran(who)).split(' ').filter(step => step === 'authorize').length;
+    await seller.page.evaluate(() => { window.standIn.declined = 'authorize'; });
+
+    // Too late to approve in a wallet: the countdown runs, the wallet is left alone.
+    await report(seller, toSign('one', 6));
+    await sees(seller, 'signingWindow', 'seconds left for you to sign.');
+    await report(buyer, { stage: 'seller', text: 'You signed the swap.', draft: 'one', secondsLeft: 6 });
+    await sees(buyer, 'signingWindow', 'seconds left for the seller to sign.');
+    await sees(seller, 'signingWindow', 'The time to sign has passed. Nothing moved.');
+    assert.equal(await asked(seller), 0);
+
+    // A new draft with enough time: the wallet is asked once, also after the person declined.
+    await report(seller, toSign('two', 30));
+    await sees(seller, 'error', 'The wallet declined.');
+    const before = await seconds(seller);
+    await seller.page.waitForTimeout(4000);
+    assert.ok(before - await seconds(seller) >= 3, 'the page counts down between two checks');
+    assert.equal(await asked(seller), 1);
+
+    // The buyer signed again after the time had passed: the seller is asked again, without waiting.
+    await report(seller, toSign('three', 30));
+    await seller.page.waitForFunction(() => window.standIn.ran.filter(step => step === 'authorize').length === 2, null, { timeout: 5000 });
+
+    // Nothing is left to sign: the countdown goes away.
+    await report(seller, { stage: 'submitted', step: 'settle', text: 'Submitted.' });
+    await seller.page.locator('#signingWindow').waitFor({ state: 'hidden' });
   });
 });

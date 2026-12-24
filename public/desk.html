@@ -33,7 +33,7 @@
 <script defer src="/api/network"></script>
 <script defer src="/amounts.js?v=1"></script>
 <script defer src="/wallet.js?v=3"></script>
-<script defer src="/room.js?v=23"></script>
+<script defer src="/room.js?v=24"></script>
 </head>
 <body class="room-live">
 <a class="skip" href="#view">Skip to content</a>
@@ -140,7 +140,8 @@
         <button class="btn dark wide" id="advance" type="button">Connect and set up my payment</button>
         <p class="tip" id="advanceHint">One click takes you through setup. Your wallet asks for two messages that unlock your private balance, a one-time registration if this wallet is new, and the deposit you still need. You confirm the deposit amount on this page first.</p>
         <small id="boundWallet" role="status"></small>
-        <div id="steps" hidden><p class="tip">Keep this page open until the swap is final. Once the buyer signs, the seller has about a minute to sign the same swap. If that minute passes, nothing moves and the buyer signs again.</p><p id="swapNext" role="status"></p>
+        <div id="steps" hidden><p class="tip">Keep this page open until the swap is final. Once the buyer signs, the seller has about 30 seconds to sign the same swap. If the time passes, nothing moves and the buyer signs again.</p><p id="swapNext" role="status"></p>
+          <p id="signingWindow" class="deadline-line" role="timer" hidden></p>
                     <div id="depositConfirm" class="confirm-row" hidden><p id="depositConfirmText" role="status"></p><div class="confirm-actions"><button class="btn dark" id="depositYes" type="button">Deposit now</button><button class="btn quiet" id="depositNo" type="button">Cancel</button></div></div>
           <p id="swapStatus" role="status"></p></div>
         <details class="manual" id="manual"><summary>Do it step by step</summary>

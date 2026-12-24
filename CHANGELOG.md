@@ -10,12 +10,16 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - CI now checks that `.env.example` and the variable table in the development guide list exactly the environment variables the room service reads, and that the example file holds no key and never sets a mainnet release.
 - CI now checks that every page carries a strict Content-Security-Policy with no inline code, and that the security headers stay in place on every route.
 - A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
+- A countdown shows both traders how long a signed swap can still settle. Its pace is measured from Solana's blocks.
 - A browser test takes two wallets through the room page, from the invitation to the receipt, on a desktop and a phone screen. It also checks that the service never receives the key, the price or the size of a private room. CI runs it on every change.
 - `settlement/local-site.mjs` serves the page and the room service on one local address, with the security headers of the deployment.
 - A daily check compares the privacy program on Devnet with the last verified two-wallet swap and opens an issue when the program was updated since. The test suite refuses a privacy SDK version that no verified swap has used.
 
 ### Fixed
 
+- The page promised the seller about a minute to sign after the buyer. Solana halved its block time during 2026, so it is about 30 seconds. The page, the room guide and the docs say so now.
+- When the time ran out and the buyer signed again, the seller's wallet could be asked up to 70 seconds later, when the new signature had expired as well. It is now asked once for every new signature, right away, and not at all when it would be too late to approve.
+- A deposit, registration or withdrawal that was approved too late says so and what to do, instead of showing a technical error.
 - While a swap signed by both wallets still waits to be sent, the settlement steps no longer mark it as submitted.
 - A label beside a long signature, for example on the receipt, no longer breaks inside a word.
 - The old `/preview/` redirect page had no Content-Security-Policy. It has the same strict policy as the other pages now.

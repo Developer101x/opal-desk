@@ -7,6 +7,8 @@ import {authorizedPrivateTransactionMaterial} from './node_modules/@heliuslabs/s
 import {compileSwap,verifyPaymentOutput} from './swap.mjs';
 import {combineSettlementSignatures,verifySettlementSignature} from '../public/settlement-signatures.mjs';
 import {network} from './network.mjs';
+import {signingWindow} from './signing-window.mjs';
+import {refusal} from './refusal.mjs';
 const defaultMint='Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4';
 const hex=b=>Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
 const bytes=s=>Uint8Array.from(s.match(/../g)||[],v=>parseInt(v,16));
@@ -112,6 +114,8 @@ export async function connectRoom(ctx){
  for(const label of ['Registration','Deposit','Withdrawal']){const entry=recall(label);if(entry?.signature&&entry.wire)pendingOwn.set(label,{...entry,resumed:true});}
  const forget=label=>{pendingOwn.delete(label);remember(label);};
  const height=async commitment=>BigInt(await client.solanaRpc.getBlockHeight({commitment}).send());
+ // The first reading, so the pace of the blocks is known by the time a signature starts to run out.
+ const validity=signingWindow();height('confirmed').then(now=>validity.saw(now)).catch(()=>{});
  // True once a transaction with this lifetime can no longer be included in a block.
  const lapsed=async lifetime=>await height('finalized')>BigInt(lifetime.lastValidBlockHeight);
  async function submitOwn(tx,label){
@@ -151,10 +155,7 @@ export async function connectRoom(ctx){
    const signature=getBase58Decoder().decode(signed.signatures[me]);
    const wire=btoa(String.fromCharCode(...result.signedTransaction));
    const simulation=await client.solanaRpc.simulateTransaction(wire,{encoding:'base64',sigVerify:true,commitment:'confirmed'}).send();
-   if(simulation.value.err){
-     const logs=(simulation.value.logs||[]).filter(line=>/failed|error|insufficient|assert/i.test(line)).slice(-2).join(' / ');
-     throw Error(label+' would fail on '+net.short+', so it was not sent.'+(refreshed?' Your wallet added its own checks to the transaction.'+(net.testAssets?' Set the wallet to Solana '+net.short+' (in Phantom: Settings, Developer Settings, Testnet Mode) and try again.':' Set the wallet to Solana mainnet and try again.'):' Check your public balance and SOL for fees.')+' '+net.short+' says: '+encode(simulation.value.err)+(logs?' · '+logs:''));
-   }
+   if(simulation.value.err)throw Error(refusal({label,err:simulation.value.err,logs:simulation.value.logs||[],refreshed,net}));
    const lifetime=refreshed||tx.lifetimeConstraint?.lastValidBlockHeight===undefined?await client.getLatestBlockhash():tx.lifetimeConstraint;
    const entry={signature,wire,lastValidBlockHeight:BigInt(lifetime.lastValidBlockHeight)};
    pendingOwn.set(label,entry);remember(label,entry);
@@ -396,13 +397,17 @@ export async function connectRoom(ctx){
      return {step:'settle',done:final,stage:final?'finalized':'submitted',signature:landed.id,text:'This room’s swap is '+(final?'finalized':'submitted')+' on '+net.short+'. Confirm to verify it and show your private balance.'};
    }
    if(dead)return isSeller?{stage:'buyer',text:expiredSeller}:{stage:'buyer',step:'authorize',text:expiredBuyer+' In it '+exchange};
-   if(current?.seller)return {stage:'signed',step:'settle',text:'Both wallets signed. Confirm to submit the swap. The signatures stay valid for about a minute.'};
-   if(current)return isSeller?{stage:'seller',step:'authorize',text:'The SOL buyer signed. Sign the same swap now: '+exchange+' The signature stays valid for about a minute.'}
-     :{stage:'seller',text:'You signed the swap. Waiting for the token seller to sign.'};
+   if(current){
+     // Which draft is open and how long it can still settle. The page counts down between two checks.
+     const {lastValidBlockHeight}=current.buyer.lifetime,open={draft:current.id,secondsLeft:validity.secondsLeft(lastValidBlockHeight,await height('confirmed'))};
+     if(current.seller)return {...open,stage:'signed',step:'settle',text:'Both wallets signed. Submit the swap now. Nothing has moved yet.'};
+     return isSeller?{...open,stage:'seller',step:'authorize',text:'The SOL buyer signed. Sign the same swap now: '+exchange}
+       :{...open,stage:'seller',text:'You signed the swap. Waiting for the token seller to sign.'};
+   }
    if(local&&part(state,peerRole,'leg'))return isSeller?{stage:'buyer',text:'Both payments are prepared. Waiting for the SOL buyer to sign first.'}
      :{stage:'buyer',step:'authorize',text:'Both payments are prepared. Sign the shared swap: '+exchange};
    if(local)return {stage:'prepare',text:'Your payment is prepared. Waiting for the other wallet to prepare.'};
-   return {stage:'setup',step:'setup',text:pendingOwn.has('Deposit')?'A deposit from this browser is still pending. Select the deposit step to check it.':''};
+   return {stage:'setup',step:'setup',text:pendingOwn.has('Deposit')?'A deposit from this browser is still pending. Select “Set up my payment” to check it. Nothing is deposited twice.':''};
  }
  return {register,deposit,prepare,authorize,settle,withdraw,balance,amounts,next,isSeller,address:me,disconnect:()=>keys.destroy()};
 }

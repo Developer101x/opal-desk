@@ -53,7 +53,7 @@ As a fallback, `OPAL_PAUSE=1` in the deployment's environment pauses too, whatev
 | Accepting a quote | Chain lookups: settlement status, settled swaps, network check |
 | Storing a new payment or swap signature (`swap_publish`) | The privacy relay (`/api/devnet`) and RPC proxy (`/api/rpc`), so deposits, balance reads and withdrawals keep running |
 
-The public offer list shows no offers while paused. A swap that both wallets have already signed and submitted can't be stopped by Opal. It either lands on chain or expires within about a minute.
+The public offer list shows no offers while paused. A swap that both wallets have already signed and submitted can't be stopped by Opal. It either lands on chain or expires within about 30 seconds.
 
 ## How to tell users
 
