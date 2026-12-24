@@ -35,7 +35,7 @@ The preview limits how many rooms can be open at once. Try again later.
 
 > Signature expired. Sign again.
 
-A signed request is valid for a short time. Your device clock may be off, or the wallet prompt stayed open too long. Check the clock and sign again.
+A signed request is valid for two minutes, and the wallet prompt stayed open longer than that. Press the button again and approve it sooner.
 
 > Wallet signature could not be verified.
 

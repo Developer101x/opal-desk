@@ -104,8 +104,16 @@ function refusal(response,result,otherwise){
   const error=Error(closed?CLOSED:result.error||otherwise);error.status=response.status;return error;
 }
 const sayClosed=error=>{if(closed)byId('error').textContent=error.message;};
+// The service refuses a signature that is not from right now, and the clock of a device can be
+// minutes off. So whatever is signed here carries the time of the service, which every answer names.
+const serviceNow=()=>Date.now()+skew;
+function setClock(response){
+  const told=Date.parse(response.headers.get('Date'));
+  if(Math.abs(told-serviceNow())>2000)skew=told-Date.now(); // In whole seconds. The time in the room's data is finer.
+}
 async function api(action,extra={}){
   const response=await fetch('/api/rooms',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...(action==='create'?{}:{Authorization:'Bearer '+token})},body:JSON.stringify({id,action,...extra})});
+  setClock(response);
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw refusal(response,result,'The room service did not answer. Try again.');
   return result;
@@ -417,7 +425,7 @@ function paint(){
 }
 function tick(){
   if(closed){byId('deadline').textContent='';return;}
-  const left=latest&&latest.fresh&&!latest.accepted&&latest.deadline?Date.parse(latest.deadline)-(Date.now()+skew):0;
+  const left=latest&&latest.fresh&&!latest.accepted&&latest.deadline?Date.parse(latest.deadline)-serviceNow():0;
   if(left>0){const s=Math.ceil(left/1000);byId('deadline').textContent='Open for '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' more, until '+new Date(Date.parse(latest.deadline)-skew).toLocaleTimeString()+'.';}
   else{byId('deadline').textContent='';if(latest?.fresh&&!latest.accepted&&!busy)perform(refresh);}
 }
@@ -636,7 +644,7 @@ async function bind() {
   const pendingParts=new Map();
   const stored=async phase=>(await exchange('swap_read')).parts.find(p=>p.role===role&&p.phase===phase)?.payload;
   // The session gets the exact agreed amounts: the quantity and the accepted total in lamports.
-  session=await module.connectRoom({roomId:id,roomCredential:token,progress:(msg,stage,signature)=>{
+  session=await module.connectRoom({roomId:id,roomCredential:token,now:serviceNow,progress:(msg,stage,signature)=>{
     byId('swapStatus').textContent=msg;
     // Sending the swap and waiting until it is final is one long step, and no check runs meanwhile.
     if(stage){setWindow(stage);paintStage(stage);show('advance',false);byId('swapNext').textContent='';}

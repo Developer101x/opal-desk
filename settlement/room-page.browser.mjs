@@ -57,7 +57,8 @@ before(async () => {
 after(async () => { await browser?.close(); await site?.close(); });
 
 // One person: a browser of their own with one wallet. What the page sends and what goes wrong is kept.
-async function person(t, name, { viewport = DESKTOP, sol = 2_000_000_000, tech = 5_000_000_000 } = {}) {
+// `clock` is how many minutes the clock of the device is ahead.
+async function person(t, name, { viewport = DESKTOP, sol = 2_000_000_000, tech = 5_000_000_000, clock = 0 } = {}) {
   const context = await browser.newContext({ viewport });
   context.setDefaultTimeout(15_000);
   const who = { name, context, sent: [], asked: [], trouble: [] };
@@ -67,6 +68,7 @@ async function person(t, name, { viewport = DESKTOP, sol = 2_000_000_000, tech =
   });
   await context.exposeFunction('walletAsked', message => { who.asked.push(message); });
   await context.addInitScript(installTestWallet);
+  await context.addInitScript(ahead => { const now = Date.now; Date.now = () => now() + ahead; }, clock * 60_000);
   await context.addInitScript(() => {
     addEventListener('securitypolicyviolation', e => console.error('CSP blocked ' + e.blockedURI + ' (' + e.violatedDirective + ')'));
     // The tests run side by side and would share one real clipboard.
@@ -80,7 +82,7 @@ async function person(t, name, { viewport = DESKTOP, sol = 2_000_000_000, tech =
     return route.abort();
   });
   await context.route(site.origin + '/api/rooms', route => route.request().postDataJSON()?.action === 'reference_price'
-    ? route.fulfill({ json: { price: '0.000035', dex: 'test pool', liquidityUsd: 1, at: 1790000000, mint: 'test', source: 'a fixed answer' } }) : route.continue());
+    ? route.fulfill({ headers: { date: new Date().toUTCString() }, json: { price: '0.000035', dex: 'test pool', liquidityUsd: 1, at: 1790000000, mint: 'test', source: 'a fixed answer' } }) : route.continue());
   const page = who.page = await context.newPage();
   page.on('pageerror', error => who.trouble.push('Page error: ' + error.message));
   page.on('console', message => { if (message.type() === 'error') who.trouble.push('Console: ' + message.text()); });
@@ -126,8 +128,8 @@ async function invitationFrom(seller) {
   return seller.page.evaluate(() => window.copiedText);
 }
 // Seller and buyer in a room whose asking price was taken and accepted.
-async function agreed(t, { qty = '1234.5', ask = '0.0345' } = {}) {
-  const seller = await person(t, 'seller'), buyer = await person(t, 'buyer', { viewport: PHONE, tech: 0 });
+async function agreed(t, { qty = '1234.5', ask = '0.0345', clocks = [0, 0] } = {}) {
+  const seller = await person(t, 'seller', { clock: clocks[0] }), buyer = await person(t, 'buyer', { viewport: PHONE, tech: 0, clock: clocks[1] });
   await openRoom(seller, { qty, ask });
   const invitation = await invitationFrom(seller);
   await buyer.page.goto(invitation);
@@ -233,6 +235,15 @@ describe('room page', { concurrency: 3 }, () => {
           assert.ok(![address, headers, body].some(part => part.includes(secret)), who.name + ' sent ' + secret + ' to ' + address);
         for (const credential of [ownerToken, inviteToken]) assert.ok(!address.includes(credential), who.name + ' put a credential into ' + address);
       }
+    }
+  });
+
+  test('two people can trade when the clocks of their devices are wrong', async t => {
+    // The service refuses a signature that is more than two minutes old or from the future.
+    const { seller, buyer } = await agreed(t, { clocks: [-10, 15] });
+    for (const who of [seller, buyer]) {
+      const off = await who.page.evaluate(() => window.standIn.ctx.now()) - Date.now();
+      assert.ok(Math.abs(off) < 5000, who.name + ': the settlement works with a time that is ' + off / 1000 + ' seconds off');
     }
   });
 

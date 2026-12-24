@@ -5,7 +5,7 @@ async function walletProof(action, payload) {
   if (!provider?.connect || !provider.signMessage) throw Error('No Solana wallet found. Connect Phantom or Solflare first.');
   if (!provider.publicKey) await provider.connect();
   const wallet = hex(provider.publicKey.toBytes());
-  const timestamp = String(Math.floor(Date.now()/1000));
+  const timestamp = String(Math.floor(serviceNow()/1000));
   const commitment = await digest(payload);
   // Domain-separated per network, matching api/_network.py. /api/network sets OPAL_NETWORK.
   const domain = window.OPAL_NETWORK === 'mainnet' ? 'Opal Desk | Mainnet quote | No transfer' : 'Opal Desk | Devnet quote only | No transfer';
