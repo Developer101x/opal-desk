@@ -114,7 +114,10 @@ A room service that is not released yet runs beside the deployed one: start `set
 | Room page in a browser | `npm run test:page`: two wallets go from an offer to the receipt against the local room service |
 | Mainnet lock, links and config | `scripts/check-mainnet-lock.mjs`, relative Markdown links, site links and assets (`scripts/check-site.mjs`), environment variables against `.env.example` and the table above (`scripts/check-env.py`), JSON files, page scripts, a scan for committed keys |
 
-`.github/workflows/devnet-watch.yml` runs once a day and needs the network, so it is not part of CI. See [After a verified swap](#after-a-verified-swap).
+Two more workflows need the network, so they are not part of CI. Each opens one issue when something is wrong and closes it again by itself:
+
+- `.github/workflows/devnet-watch.yml` runs once a day. See [After a verified swap](#after-a-verified-swap).
+- `.github/workflows/site-watch.yml` runs every hour. `node scripts/check-live-site.mjs` asks the deployed site for the room page, the settlement code, the network and the settled swaps, and reports what does not answer three times in a row.
 
 ## Releases
 
