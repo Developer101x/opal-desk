@@ -505,7 +505,8 @@ function paintStop(){
     +' sends your private balance back to your public wallet, after you confirm the amount. That transfer is visible on-chain.';
   if(!over)return;
   byId('stop').open=true;
-  for(const id of ['advance','advanceHint','manual','pathBox'])show(id,false);
+  // Nothing on the way to a swap applies any more, and neither does the last thing a step reported.
+  for(const name of ['advance','advanceHint','manual','pathBox','mintTip','stages','keepOpen','swapStatus'])show(name,false);
 }
 function paintPath(owner,sells,other,verb){
   const namer=owner?'The '+other:'You',decider=owner?'You':'The '+other;
@@ -585,7 +586,7 @@ byId('cancelSwap').onclick=async()=>{
   const note=byId('cancelStatus');
   await perform(async()=>{
     if(!session)await bind();
-    note.textContent='Reading your private balance. You confirm the amount on this page first.';
+    note.textContent='Reading your private balance. Confirm the amount on this page, then approve the withdrawal in your wallet.';
     try{note.textContent=await session.cancel();}catch(error){note.textContent='';throw error;}
   });
   guide?.after();

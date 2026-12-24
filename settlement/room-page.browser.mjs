@@ -40,7 +40,8 @@ export async function connectRoom(ctx) {
       const over = (await ctx.read()).parts.some(part => part.phase === 'cancel');
       if (!await ctx.confirm(over ? 'Withdraw?' : 'Cancel?', over ? 'Withdraw now' : 'Cancel and withdraw', over ? undefined : 'Keep the swap')) throw Error('Nothing was cancelled.');
       await ctx.publish('cancel', 'cancelled');
-      return step('cancel', { stage: 'cancelled', text: 'You cancelled this swap.' })();
+      await step('cancel', { stage: 'cancelled', text: 'You cancelled this swap.' })();
+      return 'Withdrawal confirmed · ' + '4'.repeat(88);
     } };
 }`;
 
@@ -334,7 +335,7 @@ describe('room page', { concurrency: 3 }, () => {
     await press(seller, 'cancelSwap');
     await sees(seller, 'depositYes', 'Cancel and withdraw');
     await press(seller, 'depositYes');
-    await sees(seller, 'cancelStatus', 'cancel ran');
+    await sees(seller, 'cancelStatus', 'Withdrawal confirmed');
     await sees(seller, 'outcome', 'Swap cancelled.');
     await sees(seller, 'detail', 'Nothing was exchanged.');
 
@@ -343,14 +344,14 @@ describe('room page', { concurrency: 3 }, () => {
     await sees(buyer, 'swapNext', 'The other wallet cancelled this swap.');
     for (const who of [seller, buyer]) {
       assert.deepEqual(await stages(who), { done: [], on: [] }, 'no settlement step is current any more');
-      for (const id of ['advance', 'pathBox']) assert.equal(await who.page.locator('#' + id).isVisible(), false, id + ' is gone');
+      for (const id of ['advance', 'pathBox', 'stages', 'mintTip', 'keepOpen', 'swapStatus']) assert.equal(await who.page.locator('#' + id).isVisible(), false, id + ' is gone');
     }
     // The other side gets its own deposit back with one click, without searching for the button.
     await sees(buyer, 'cancelSwap', 'Take my deposit back');
     await press(buyer, 'cancelSwap');
     await sees(buyer, 'depositYes', 'Withdraw now');
     await press(buyer, 'depositYes');
-    await sees(buyer, 'cancelStatus', 'cancel ran');
+    await sees(buyer, 'cancelStatus', 'Withdrawal confirmed');
     assert.equal(await ran(buyer), 'register deposit prepare cancel');
 
     // Later, or in another tab: the room says so before anyone connects a wallet to settle.
@@ -360,7 +361,7 @@ describe('room page', { concurrency: 3 }, () => {
     await sees(seller, 'cancelSwap', 'Take my deposit back');
     await press(seller, 'cancelSwap');
     await press(seller, 'depositYes');
-    await sees(seller, 'cancelStatus', 'cancel ran');
+    await sees(seller, 'cancelStatus', 'Withdrawal confirmed');
     assert.equal(await ran(seller), 'cancel');
   });
 

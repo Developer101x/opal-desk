@@ -135,12 +135,12 @@
 
       <div id="settlement" hidden>
         <h2>Settle on Devnet</h2><p id="delivery"></p>
-        <p class="tip">Mint to check: <code id="mintCheck">Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4</code>. Registering, depositing into your own private balance and signing the shared swap are three separate wallet approvals, each shown in your wallet. The buyer signs the swap first.</p>
+        <p class="tip" id="mintTip">Mint to check: <code id="mintCheck">Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4</code>. Registering, depositing into your own private balance and signing the shared swap are three separate wallet approvals, each shown in your wallet. The buyer signs the swap first.</p>
         <ol class="stage-list" id="stages" aria-label="Settlement status"><li data-stage="setup">Set up payments</li><li data-stage="buyer">Waiting for buyer signature</li><li data-stage="seller">Waiting for seller signature</li><li data-stage="submitted">Submitted</li><li data-stage="finalized">Finalized</li></ol>
         <button class="btn dark wide" id="advance" type="button">Connect and set up my payment</button>
         <p class="tip" id="advanceHint">One click takes you through setup. Your wallet asks for two messages that unlock your private balance, a one-time registration if this wallet is new, and the deposit you still need. You confirm the deposit amount on this page first.</p>
         <small id="boundWallet" role="status"></small>
-        <div id="steps" hidden><p class="tip">Keep this page open until the swap is final. Once the buyer signs, the seller has about 30 seconds to sign the same swap. If the time passes, nothing moves and the buyer signs again.</p><p id="swapNext" role="status"></p>
+        <div id="steps" hidden><p class="tip" id="keepOpen">Keep this page open until the swap is final. Once the buyer signs, the seller has about 30 seconds to sign the same swap. If the time passes, nothing moves and the buyer signs again.</p><p id="swapNext" role="status"></p>
           <p id="signingWindow" class="deadline-line" role="timer" hidden></p>
                     <div id="depositConfirm" class="confirm-row" hidden><p id="depositConfirmText" role="status"></p><div class="confirm-actions"><button class="btn dark" id="depositYes" type="button">Deposit now</button><button class="btn quiet" id="depositNo" type="button">Cancel</button></div></div>
           <p id="swapStatus" role="status"></p></div>

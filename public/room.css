@@ -53,7 +53,7 @@ small[role=status]{display:block;color:var(--ok);font-size:.875rem;overflow-wrap
 .path-list li b{font-weight:600;color:inherit}.path-list li span{grid-column:2}
 .path-list li[data-on]{color:var(--ink)}.path-list li[data-on]::before{content:counter(path) " ·"}
 .path-list li[data-done]{color:var(--ok)}.path-list li[data-done]::before{content:"✓"}
-.manual{border-top:1px solid var(--line);padding-top:10px}.manual summary{cursor:pointer;font-size:.875rem;color:var(--ink-3)}.manual[open] summary{margin-bottom:10px}
+.manual{border-top:1px solid var(--line);padding-top:10px}.manual summary{cursor:pointer;font-size:.875rem;color:var(--ink-3)}.manual[open] summary{margin-bottom:10px}#cancelSwap{margin:10px 0}
 .check{display:flex;gap:8px;align-items:flex-start;font-size:.875rem;color:var(--ink-3)}.check input{margin-top:3px}
 .coin-choice{border:0;margin:0;padding:0;display:grid;gap:0;border:1px solid var(--line);border-radius:2px}
 .coin-choice legend{padding:0 0 10px;font-size:.875rem;color:var(--ink-2);float:left;width:100%}
@@ -71,6 +71,6 @@ small[role=status]{display:block;color:var(--ok);font-size:.875rem;overflow-wrap
 @media (max-width:440px){.coin-choice label{grid-template-columns:auto 32px 1fr}.coin-choice .held{grid-column:3;text-align:left}}
 
 /* Long addresses and signatures must wrap, or a phone page grows sideways. */
-.confirm-row,.confirm-row p,#withdrawStatus,#receipt{overflow-wrap:anywhere;min-width:0}
+.confirm-row,.confirm-row p,#withdrawStatus,#cancelStatus,#receipt{overflow-wrap:anywhere;min-width:0}
 /* A long signature beside a label takes its room from the free space, never from the middle of a word. */
 .room-live .rows dt{overflow-wrap:normal;min-width:min-content}
