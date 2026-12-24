@@ -51,6 +51,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Changed
 
+- The privacy SDK is now `@heliuslabs/spr` 0.10.1-alpha, with Solana Kit 8.7.0. Nothing changes for a swap: the new SDK release corrects a part of Privacy Rings that Opal does not use. Two test wallets swapped, withdrew and finished an interrupted swap with it on Devnet.
 - The relay counts each wallet's requests per minute and answers 429 above 600. For this it keeps a hash of the wallet address, the minute and the count, for five minutes.
 
 ## [0.4.0] - 2026-12-16

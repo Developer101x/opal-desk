@@ -1,9 +1,9 @@
 {
-  "signature": "reuS9Qv2TvnbCYeTuNw9FmPx9WctBf1nsxjkLxRM8K8NsAgGPdDRYrQRKua8BsEPZPU7s8RtECsWJuJDcBPC1Xb",
-  "slot": 536603217,
+  "signature": "2jd67BHGpJRUttty3gSLqXNk8KQtUfZpFmPr4VQcNtwYHAPSq3Ptus5mLXGF8uAMZi72Z8LLxtBEoma5pp1KuMMj",
+  "slot": 536608406,
   "date": "2026-12-24",
   "packages": {
-    "@heliuslabs/spr": "0.10.0-alpha",
-    "@solana/kit": "8.3.0"
+    "@heliuslabs/spr": "0.10.1-alpha",
+    "@solana/kit": "8.7.0"
   }
 }

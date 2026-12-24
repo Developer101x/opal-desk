@@ -6,5 +6,5 @@
   },
   "network": "devnet",
   "mainnet": "locked",
-  "privacy_sdk": "@heliuslabs/spr 0.10.0-alpha"
+  "privacy_sdk": "@heliuslabs/spr 0.10.1-alpha"
 }
