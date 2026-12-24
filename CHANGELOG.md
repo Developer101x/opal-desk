@@ -11,6 +11,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - CI now checks that every page carries a strict Content-Security-Policy with no inline code, and that the security headers stay in place on every route.
 - A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
 - Either side can stop a swap that has not been signed: “Cancel and take my deposit back” ends it for both and withdraws the deposit to the public wallet. The other side sees it and gets the same button for its own deposit.
+- The offer form shows the coin, its mint and the network before your wallet is asked for the first time, as the room already did for the buyer.
 - A countdown shows both traders how long a signed swap can still settle. Its pace is measured from Solana's blocks.
 - A browser test takes two wallets through the room page, from the invitation to the receipt, on a desktop and a phone screen. It also checks that the service never receives the key, the price or the size of a private room. CI runs it on every change.
 - `settlement/local-site.mjs` serves the page and the room service on one local address, with the security headers of the deployment.
@@ -28,6 +29,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - A new room service whose very first request was invalid could not open rooms until it was restarted. It now saves its database changes before it relies on them.
 - While a swap signed by both wallets still waits to be sent, the settlement steps no longer mark it as submitted.
 - A label beside a long signature, for example on the receipt, no longer breaks inside a word.
+- On a phone, the choice of who can answer an offer was cut off. It is short now, and a line below says what it means.
 - The old `/preview/` redirect page had no Content-Security-Policy. It has the same strict policy as the other pages now.
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
 - A malformed answer from the price source, or a malformed coin name, now gets a clear error instead of a generic one.
