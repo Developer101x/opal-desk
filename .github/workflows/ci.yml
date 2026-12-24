@@ -76,6 +76,46 @@ jobs:
           done
           python3 settlement/rooms_api_test.py
 
+  page:
+    name: Room page in a browser
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: opal
+          POSTGRES_DB: opal_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:opal@127.0.0.1:5432/opal_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # Playwright only drives the Chrome that is already on the runner. It is not a dependency of the project.
+      - run: npm install --no-save --prefix "$RUNNER_TEMP/playwright" playwright-core@1.63.0
+      - name: Two wallets go from an offer to the receipt
+        run: |
+          python3 settlement/local-rooms-api.py &
+          for i in $(seq 1 20); do
+            curl -s -o /dev/null http://127.0.0.1:8787/ && break
+            sleep 0.5
+          done
+          cd settlement
+          OPAL_PLAYWRIGHT="$RUNNER_TEMP/playwright/node_modules/playwright-core/index.mjs" npm run test:page
+
   repository:
     name: Mainnet lock, links and config
     runs-on: ubuntu-latest

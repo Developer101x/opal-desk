@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test *.test.mjs",
+    "test:page": "node --test room-page.browser.mjs",
     "build": "npx --yes esbuild@0.28 browser-room.mjs --bundle --format=esm --minify --platform=browser --outfile=../public/devnet-room.mjs",
     "record:devnet": "node capture-walkthrough.mjs"
   },

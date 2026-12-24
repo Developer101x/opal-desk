@@ -50,6 +50,9 @@ python3 -m pytest -q api
 DATABASE_URL=postgresql://... python3 settlement/local-rooms-api.py &
 DATABASE_URL=postgresql://... python3 settlement/rooms_api_test.py
 
+# the room page in Google Chrome with two wallets, needs the local rooms API above (docs/development.md)
+cd settlement && npm install --no-save playwright-core@1.63.0 && npm run test:page
+
 # repository checks
 node scripts/check-mainnet-lock.mjs
 python3 -I scripts/check-links.py

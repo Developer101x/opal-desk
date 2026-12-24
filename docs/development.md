@@ -46,6 +46,27 @@ python3 settlement/rooms_api_test.py
 
 The service creates its tables on first use. The tests refuse to run against anything but localhost. Never point them at a deployment's database.
 
+## The room page
+
+The page needs its files and the room service on one address. `settlement/local-site.mjs` serves both, with the security headers from `vercel.json`:
+
+```bash
+python3 settlement/local-rooms-api.py &      # with DATABASE_URL as above
+node settlement/local-site.mjs               # http://127.0.0.1:8080
+```
+
+Offers, invitations and the decision work there with any Devnet wallet. The relay to the privacy service needs a Helius key and is not served, so a room goes as far as the accepted offer.
+
+`npm run test:page` takes two wallets through the page in Google Chrome, one of them on a phone-sized screen: invitation, counter-offer, decline, acceptance, public board, settlement steps and receipt. It also checks that the service never receives the key, the price or the size of a private room. It runs in under a minute, needs the room service above and makes no network calls:
+
+```bash
+cd settlement
+npm install --no-save playwright-core@1.63.0   # drives the installed Chrome, not a dependency of the project
+npm run test:page
+```
+
+A stand-in replaces the settlement bundle there, so this test says nothing about deposits, proofs or signatures. Those need the two-wallet run under [Recording a swap](#recording-a-swap).
+
 ## A full deployment
 
 Rooms need the Python functions, PostgreSQL and a Helius Devnet key. Copy `.env.example` and fill it in:
@@ -81,6 +102,7 @@ CI compares this table and `.env.example` with what the functions read (`scripts
 | --- | --- |
 | Settlement tests and bundle | `npm test`, then a rebuild that must match the committed bundle |
 | Room service tests | Network lock, kill switch and network tables, then room states against PostgreSQL 16 |
+| Room page in a browser | `npm run test:page`: two wallets go from an offer to the receipt against the local room service |
 | Mainnet lock, links and config | `scripts/check-mainnet-lock.mjs`, relative Markdown links, site links and assets (`scripts/check-site.mjs`), environment variables against `.env.example` and the table above (`scripts/check-env.py`), JSON files, page scripts, a scan for committed keys |
 
 `.github/workflows/devnet-watch.yml` runs once a day and needs the network, so it is not part of CI. See [After a verified swap](#after-a-verified-swap).
