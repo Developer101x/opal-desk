@@ -1,6 +1,6 @@
 # Internal findings
 
-Weaknesses found by our own tests on 16 December 2026, before any independent review. All eight were fixed by 19 December 2026. None of them let anyone move funds. This list is not a substitute for the review in [AUDIT-SCOPE.md](AUDIT-SCOPE.md).
+Weaknesses found by our own tests, before any independent review. The first eight were found on 16 December 2026 and fixed by 19 December, the ninth was found and fixed on 24 December. None of them let anyone move funds. This list is not a substitute for the review in [AUDIT-SCOPE.md](AUDIT-SCOPE.md).
 
 ## Fixed
 
@@ -14,10 +14,11 @@ Weaknesses found by our own tests on 16 December 2026, before any independent re
 | 4 | `api/rooms.py` `verified_wallet`, `api/devnet.py` | A small-order Ed25519 key (`01` followed by zeros) verified for every message, so a "wallet" nobody holds could sign room actions and relay requests | `api/_keys.py` refuses the seven small-order encodings, with either sign bit, before any signature is checked. This covers wallet keys and relay session keys. Its test derives the list from the curve equation |
 | 5 | `api/devnet.py` | No replay record: the same signed relay request was accepted again for 60 seconds, without limit | Every verified request is counted against its wallet's minute in `opal_relay_use`. Past the budget (`relay_requests_per_minute`, 600) the relay answers 429 and forwards nothing. A repeat inside the window is still accepted, because two honest reads in the same second can be identical, but it now spends the wallet's budget |
 | 8 | `public/amounts.js` `readQuote` | A legacy unit-price quote had no upper bound, so a very large counterparty-supplied value read as payable | A legacy total above u64 is no quote, like a v2 quote above the limit |
+| 9 | `api/rpc.py` | The RPC forwarder is meant for mainnet, but it answered on Devnet too, where no page uses it. It has no caller authentication, so anyone could spend the Helius quota that the relay needs for swaps | The network tables say which network uses the forwarder. On Devnet it answers 404 and forwards nothing |
 
 ## Open
 
-None of the eight is open. New ones go here, each pinned by a test with a `FINDING` comment.
+None of the nine is open. New ones go here, each pinned by a test with a `FINDING` comment.
 
 ## Noted, not counted as findings
 

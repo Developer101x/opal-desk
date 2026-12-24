@@ -1,6 +1,7 @@
 """Solana JSON-RPC for the room page and settlement bundle, through the deployment's keyed Helius endpoint.
 
 Mainnet needs this: the public endpoint rate limits browsers and is not meant for production.
+On Devnet the page asks the public endpoint, so there the forwarder stays shut.
 Only the methods Opal and the Privacy Rings SDK use are forwarded, one request at a time.
 The Helius key never reaches the browser.
 """
@@ -75,6 +76,8 @@ class handler(BaseHTTPRequestHandler):
             net = active_network()
         except Exception:
             return self.reply(503, b'{"error":"Network not enabled."}')
+        if not net["rpc_forwarder"]:
+            return self.reply(404, b'{"error":"Not used on Devnet. Ask a public Devnet endpoint."}')
         api_key = helius_key(net)
         if not api_key:
             return self.reply(503, b'{"error":"RPC not configured."}')

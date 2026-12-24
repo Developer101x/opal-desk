@@ -74,7 +74,7 @@ Rooms need the Python functions, PostgreSQL and a Helius Devnet key. Copy `.env.
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL for the room service |
-| `HELIUS_DEVNET_API_KEY` | Devnet key for the relay and the RPC forwarder. Stays on the server |
+| `HELIUS_DEVNET_API_KEY` | Devnet key for the relay and for looking up swaps. Stays on the server |
 | `OPAL_NETWORK` | `devnet` (default). `mainnet` is refused while the lock is on |
 | `OPAL_EARLY_ACCESS_WALLETS` | Mainnet only: the wallets that may trade during early access. Kept out of the repository |
 | `OPAL_PAUSE` | `1` pauses new trading. See the runbook |

@@ -1,6 +1,7 @@
 """The keyed JSON-RPC forwarder in api/rpc.py: the method allowlist, size and origin checks, and
 that neither the provider key nor an upstream error text reaches the browser.
 
+The forwarder is for mainnet, which is locked, so the tests hand it the mainnet table themselves.
 No network: urllib's opener is replaced by a stand-in. api/_network_test.py holds the short
 allowlist smoke check. Run with `python3 -I api/_rpc_test.py` or collect with pytest.
 """
@@ -27,10 +28,12 @@ def call(method="getSlot", **extra):
     return json.dumps(dict({"jsonrpc": "2.0", "id": 1, "method": method}, **extra)).encode()
 
 
-def send(body, headers=None, upstream=None, env=None, content_length=True):
+def send(body, headers=None, upstream=None, env=None, content_length=True, net=n.NETWORKS["mainnet"]):
+    """`net` None leaves the choice to the environment, as in a deployment."""
     upstream = upstream or Upstream(body=b'{"jsonrpc":"2.0","id":1,"result":5}')
-    env = {"HELIUS_DEVNET_API_KEY": KEY} if env is None else env
-    with environ(**env), patched(rpc, build_opener=upstream.opener):
+    env = {"HELIUS_MAINNET_API_KEY": KEY} if env is None else env
+    chosen = (lambda: net) if net else n.active_network
+    with environ(**env), patched(rpc, build_opener=upstream.opener, active_network=chosen):
         reply = drive(rpc.handler, "/api/rpc", dict({"Host": HOST}, **(headers or {})), body, content_length)
     assert KEY.encode() not in reply.raw, "the provider key reached the client"
     assert reply.headers["content-type"] == "application/json" and reply.headers["cache-control"] == "no-store"
@@ -135,7 +138,7 @@ def test_an_allowed_call_is_forwarded_once_with_the_key_kept_server_side():
     assert set(reply.headers) <= {"server", "date", "content-type", "cache-control"}, reply.headers
     (sent,) = upstream.requests
     url = urlsplit(sent.full_url)
-    assert (url.scheme, url.netloc, url.path) == ("https", "devnet.helius-rpc.com", "/")
+    assert (url.scheme, url.netloc, url.path) == ("https", "mainnet.helius-rpc.com", "/")
     assert parse_qs(url.query) == {"api-key": [KEY]}
     assert sent.get_method() == "POST" and sent.data == canonical(body)
     assert {k.lower(): v for k, v in sent.headers.items()} == {"content-type": "application/json"}
@@ -143,15 +146,15 @@ def test_an_allowed_call_is_forwarded_once_with_the_key_kept_server_side():
 
 
 def test_redirects_are_not_followed():
-    assert refuses_redirects(rpc.NoRedirect(), "https://devnet.helius-rpc.com/?api-key=" + KEY)
+    assert refuses_redirects(rpc.NoRedirect(), "https://mainnet.helius-rpc.com/?api-key=" + KEY)
     # In the handler a redirect answer is one more upstream failure.
-    error = urllib.error.HTTPError("https://devnet.helius-rpc.com/?api-key=" + KEY, 302, "Found", {"Location": "https://elsewhere.example/?k=" + KEY}, None)
+    error = urllib.error.HTTPError("https://mainnet.helius-rpc.com/?api-key=" + KEY, 302, "Found", {"Location": "https://elsewhere.example/?k=" + KEY}, None)
     reply, _ = send(call(), upstream=Upstream(error=error))
     assert reply.status == 502 and "location" not in reply.headers and b"elsewhere" not in reply.raw
 
 
 def test_upstream_failures_never_show_the_key_or_the_upstream_text():
-    url = "https://devnet.helius-rpc.com/?api-key=" + KEY
+    url = "https://mainnet.helius-rpc.com/?api-key=" + KEY
     errors = [(urllib.error.HTTPError(url, 429, "slow down " + KEY, {}, None), 429),
               (urllib.error.HTTPError(url, 401, "invalid api key " + KEY, {}, None), 502),
               (urllib.error.HTTPError(url, 403, "forbidden", {}, None), 502),
@@ -207,13 +210,22 @@ def test_locked_or_unconfigured_deployments_forward_nothing():
     keys = {"HELIUS_DEVNET_API_KEY": KEY, "HELIUS_MAINNET_API_KEY": KEY}
     for env in ({"OPAL_NETWORK": "mainnet"}, {"OPAL_NETWORK": "mainnet", "OPAL_MAINNET_RELEASE": "approved-real-funds"},
                 {"OPAL_NETWORK": "testnet"}, {"OPAL_NETWORK": ""}):
-        reply = refused(503, call(), env=dict(env, **keys))
+        reply = refused(503, call(), env=dict(env, **keys), net=None)
         assert reply.body == b'{"error":"Network not enabled."}'
-    for env in ({}, {"HELIUS_DEVNET_API_KEY": ""}, {"HELIUS_MAINNET_API_KEY": KEY}):
+    for env in ({}, {"HELIUS_MAINNET_API_KEY": ""}, {"HELIUS_DEVNET_API_KEY": KEY}):
         reply = refused(503, call(), env=env)
         assert reply.body == b'{"error":"RPC not configured."}'
     # The method check comes first, so a refused method learns nothing about the deployment.
-    assert refused(400, call("requestAirdrop"), env={"OPAL_NETWORK": "mainnet"}).body == b'{"error":"Method not available."}'
+    assert refused(400, call("requestAirdrop"), env={"OPAL_NETWORK": "mainnet"}, net=None).body == b'{"error":"Method not available."}'
+
+
+def test_devnet_forwards_nothing_because_no_page_asks_it_to():
+    # Was a finding: nothing on Devnet uses the forwarder, but it answered every script on the internet
+    # with the key and the quota that the swaps need.
+    for env in ({}, {"OPAL_NETWORK": "devnet"}):
+        for method in ("getSlot", "sendTransaction"):
+            reply = refused(404, call(method), env=dict(env, HELIUS_DEVNET_API_KEY=KEY), net=None)
+            assert reply.body == b'{"error":"Not used on Devnet. Ask a public Devnet endpoint."}'
 
 
 if __name__ == "__main__":

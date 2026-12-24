@@ -11,15 +11,16 @@ flowchart LR
   end
   Rooms["Room service<br/>api/rooms.py + PostgreSQL"]
   Relay["Relay<br/>api/devnet.py"]
-  Rpc["RPC forwarder<br/>api/rpc.py"]
+  Rpc["RPC forwarder<br/>api/rpc.py<br/>(mainnet only)"]
   Rings["Solana Privacy Rings<br/>(Helius)"]
-  Chain["Solana Devnet"]
+  Chain["Solana"]
 
   Page --> Bundle
   Bundle --> Wallet
   Page -- "encrypted quotes, swap parts" --> Rooms
   Bundle -- "signed requests" --> Relay --> Rings
-  Bundle --> Rpc --> Chain
+  Bundle -- "Devnet: the public endpoint" --> Chain
+  Bundle -. "mainnet" .-> Rpc -.-> Chain
   Rings --> Chain
 ```
 
@@ -30,7 +31,7 @@ flowchart LR
 | Site and room page | `public/` | Shows the terms, collects the quote, drives each step, encrypts room data in the browser | Showing exactly what will be signed |
 | Settlement bundle | `settlement/`, built into `public/devnet-room.mjs` | Derives the private key material, deposits, proves each side's payment, checks the other side's payment, compiles and signs the shared swap, withdraws | The checks on mint, amount and recipient |
 | Room service | `api/rooms.py` | Stores rooms, roles, encrypted quotes, public offers and encrypted swap parts. Enforces who may act and in which order. Holds the kill switch | Ordering and access. Not amounts in invite-only rooms, and never funds |
-| Relay and RPC | `api/devnet.py`, `api/rpc.py` | Forward authenticated requests to the privacy service and an allowlist of JSON-RPC methods, so the provider key stays on the server | Keeping the key private and refusing everything off the allowlist |
+| Relay and RPC | `api/devnet.py`, `api/rpc.py` | Forward authenticated requests to the privacy service and an allowlist of JSON-RPC methods, so the provider key stays on the server. On Devnet the browser asks the public endpoint itself, and the RPC forwarder answers nothing | Keeping the key private and refusing everything off the allowlist |
 
 Solana Privacy Rings does the settlement underneath, through `@heliuslabs/spr`. Opal adds the quote room, the checks and the joint signing.
 

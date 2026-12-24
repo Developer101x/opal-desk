@@ -68,7 +68,7 @@ Settlement uses Solana Privacy Rings through `@heliuslabs/spr`. Opal adds the qu
 | Deposits and withdrawals | Everyone, on chain |
 | Swap transaction | The signing wallets and the program call are public on chain. Amounts are not shown |
 
-The service also sees wallet addresses, timing and whether an accepted swap was cancelled. More detail: [`docs/privacy.md`](docs/privacy.md).
+The service also sees wallet addresses, timing and whether an accepted swap was cancelled. More detail, also on the hosting and RPC companies in between: [`docs/privacy.md`](docs/privacy.md).
 
 ## Known limits
 

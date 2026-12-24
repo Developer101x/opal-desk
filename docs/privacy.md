@@ -12,6 +12,7 @@ Opal Desk makes the **price** of a trade private between the two traders. It doe
 | Deposits and withdrawals | Everyone, on chain |
 | Swap transaction | The signing wallets and the program call are public on chain. Amounts are not shown |
 | Wallet addresses, timing of room actions and relay requests, and whether a side cancelled an accepted swap | The service |
+| Your IP address | The companies your browser talks to: Vercel, and on Devnet a public Solana node and a file server. See [below](#companies-in-between) |
 
 ## Invite-only rooms
 
@@ -33,6 +34,14 @@ A public offer has to be discoverable, so the coin, the side and the quantity ar
 - **Deposits and withdrawals are ordinary public transfers** between a wallet and the privacy program. Their amounts are visible.
 - **The swap is one transaction** signed by both wallets. An explorer shows the two signers and the call to the privacy program. It does not show the amounts.
 - Someone who watches both a deposit and a later withdrawal of similar size can guess at a link between them. Deposit and withdraw in amounts and at times that do not line up exactly if that matters to you.
+
+## Companies in between
+
+- **Vercel** runs the site and the service, so what the service can see passes through its machines. It also sees each visitor's IP address. Opal's own code does not read or store IP addresses.
+- **Neon** runs the database, in Frankfurt. It holds what the service stores: ciphertext, wallet addresses and times, and for public offers the room key.
+- **Helius** answers the requests about private balances. The service forwards them, so Helius sees Opal's server and not your IP address.
+- **A public Solana node** (`api.devnet.solana.com`) answers your browser directly on Devnet. It sees your IP address together with the wallet address whose balance or transaction the page asks for. On mainnet the service would forward these requests as well.
+- **A file server on CloudFront** hands your browser the signed security policy of the private balance service. It sees your IP address and nothing about your wallet or the room.
 
 ## What Opal cannot do
 

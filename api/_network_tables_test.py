@@ -69,6 +69,14 @@ def test_coins_match_the_page():
     assert rooms.REFERENCE_MINTS == {coin: mainnet for coin, _, mainnet in listed if mainnet != "null"}
 
 
+def test_the_rpc_forwarder_is_open_only_where_the_page_uses_it():
+    page = dict(re.findall(r"\{name:'(devnet|mainnet)',[^}]*rpc:'([^']+)'", read("public/room.js")))
+    for name in ("devnet", "mainnet"):
+        used = page[name] == "/api/rpc"
+        assert (mjs_string(mjs_block(name), "rpcUrl") == "/api/rpc") is used, name
+        assert n.NETWORKS[name]["rpc_forwarder"] is used, name
+
+
 def test_release_flags_are_in_step():
     js = "true" if n.MAINNET_RELEASE_APPROVED else "false"
     assert "export const MAINNET_RELEASE_APPROVED = %s;" % js in read("settlement/network.mjs")
