@@ -93,9 +93,11 @@
         <label class="entry" for="askTotal">Your asking total in SOL<span class="amount-affix"><input id="askTotal" inputmode="decimal" autocomplete="off" placeholder="0.011" aria-describedby="askError refLine"><i>SOL total</i></span></label>
         <p class="inline-error" id="askError" role="alert"></p>
         <p class="tip" id="refLine" role="status"></p>
-        <label class="entry" for="visibility">Who can answer<select id="visibility"><option value="private">Invite only, one person with your link</option><option value="public">Public offer board, first wallet to take it</option></select></label>
+        <label class="entry" for="visibility">Who can answer<select id="visibility"><option value="private">Invite only</option><option value="public">Public offer board</option></select></label>
+        <p class="tip" id="privateNotice">Only the person with your trader invitation can answer. You copy that link in the next step.</p>
         <p class="tip" id="publicNotice" hidden>Anyone can see your side and quantity. The first other wallet to take this request can answer it. For public offers Opal stores the room key to admit that trader and can read the offer.</p>
         <p class="intent-line" id="intent" hidden></p>
+        <dl class="rows" id="intentRows" hidden></dl>
       </form>
 
       <div id="claimOffer" hidden><p>Take this public Devnet request to enter the room and name your total in SOL. Taking it signs a message with your wallet and moves no funds.</p></div>

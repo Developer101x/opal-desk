@@ -71,6 +71,10 @@ function rows(id, list) {
     row.append(dt, dd); dl.append(row);
   }
 }
+// Which coin, which mint and which network. Shown before the wallet of either side is asked for the first time.
+const assetRow = () => ['Asset',nameOf(coin),NET.test?'Devnet test token for '+coin.name+'. It has no market value.':'The real '+coin.symbol+' token of '+coin.name+'. Real funds.'];
+const mintRow = () => ['Mint',link('https://solscan.io/token/'+mintOf(coin)+NET.cluster,mintOf(coin)),'Check this address before you sign.'];
+const networkRow = () => ['Network',NET.test?'Solana Devnet, test assets only':'Solana mainnet, real funds'];
 function link(href, text) { const a = document.createElement('a'); a.href = href; a.textContent = text; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
 function code(text) { const c = document.createElement('code'); c.textContent = text; return c; }
 
@@ -259,7 +263,8 @@ function paintCoins(){
 }
 function intent(){
   const side=document.querySelector('input[name=side]:checked')?.value,qty=A.parse(byId('qty').value,'TECH');
-  const typed=byId('qty').value.trim();
+  const typed=byId('qty').value.trim(),listed=byId('visibility').value==='public';
+  show('publicNotice',listed);show('privateNotice',!listed);
   byId('qtyError').textContent=typed&&qty.error?qty.error:'';
   if(side)byId('sideError').textContent='';
   // A wallet offers at most the TECH it holds. Public holdings are read from Devnet.
@@ -273,8 +278,9 @@ function intent(){
   byId('askError').textContent=byId('askTotal').value.trim()&&ask.error?ask.error:'';
   paintCoins();
   const ready=side&&mintOf(coin)&&qty.units&&ask.units&&(!over||byId('privateHeld').checked);
-  show('intent',!!ready);
+  show('intent',!!ready);show('intentRows',!!ready);
   if(ready)byId('intent').textContent='You offer '+tech(qty.units)+' for '+sol(ask.units)+' in total ('+unitLine(ask.units,qty.units)+'). The buyer can take that price or name another total. You accept or decline.';
+  if(ready)rows('intentRows',[assetRow(),mintRow(),networkRow()]);
   return ready?{side,qty,ask,over}:null;
 }
 function paintActions(){
@@ -286,7 +292,6 @@ function paintActions(){
   byId('walletWhy').textContent=latest&&!wallet?(latest.role==='owner'?'Connect the wallet that created this room to decide on offers.':'Connect the wallet you will trade with. Connecting only shares your public address. It does not take the seat in this room.')
     :'Connect the wallet you will trade with. Connecting only shares your public address.';
 }
-byId('visibility').onchange=()=>{show('publicNotice',byId('visibility').value==='public');};
 byId('create').oninput=e=>{if(e.target.id==='askTotal')askTouched=!!e.target.value.trim();intent();paintWallet();};
 byId('create').onsubmit=e=>e.preventDefault();
 byId('createButton').onclick=()=>perform(async()=>{
@@ -341,10 +346,10 @@ function paint(){
   byId('lead').textContent=terms.ask?(owner?'You ask '+sol(terms.ask)+' for the whole block. The '+other+' takes that price or names another total. You accept or decline. Nothing moves until both wallets sign the same swap.':'The '+other+' asks '+sol(terms.ask)+' for the whole block. Take that price or name another total. The '+other+' accepts or declines. Nothing moves until both wallets sign the same swap.')
     :owner?'The '+other+(sells?' offers':' asks')+' one total in SOL for the whole block. You accept or decline. Nothing moves until both wallets sign the same swap.'
     :'You name one total in SOL for the whole block. The '+other+' accepts or declines. Nothing moves until both wallets sign the same swap.';
-  rows('facts',[['Direction',sells?'You sell '+coin.symbol+' and receive SOL':'You buy '+coin.symbol+' and pay SOL'],['Asset',nameOf(coin),NET.test?'Devnet test token for '+coin.name+'. It has no market value.':'The real '+coin.symbol+' token of '+coin.name+'. Real funds.'],
-    ['Mint',link('https://solscan.io/token/'+mintOf(coin)+NET.cluster,mintOf(coin)),'Check this address before you sign.'],['Quantity',block],['Price',terms.ask?(owner?'You ask ':'The seller asks ')+sol(terms.ask)+' in total':'One total in SOL, named by the '+(owner?other:'invited trader'),terms.ask?unitLine(terms.ask,terms.units)+'. The buyer can take it or name another total.':undefined],
+  rows('facts',[['Direction',sells?'You sell '+coin.symbol+' and receive SOL':'You buy '+coin.symbol+' and pay SOL'],assetRow(),
+    mintRow(),['Quantity',block],['Price',terms.ask?(owner?'You ask ':'The seller asks ')+sol(terms.ask)+' in total':'One total in SOL, named by the '+(owner?other:'invited trader'),terms.ask?unitLine(terms.ask,terms.units)+'. The buyer can take it or name another total.':undefined],
     ...(terms.ask?[['Reference',reference?'About '+sol(referenceTotal(terms.units))+' at the mainnet price':'Not available right now',referenceNote(terms.units)]]:[]),
-    ['Network',NET.test?'Solana Devnet, test assets only':'Solana mainnet, real funds'],['Room closes',new Date(latest.expires).toLocaleString()],['Your link',owner?'Owner link. Keep it private.':'Trader invitation'+(latest.seated?'':'. The seat is taken when a wallet sends the first offer.')]]);
+    networkRow(),['Room closes',new Date(latest.expires).toLocaleString()],['Your link',owner?'Owner link. Keep it private.':'Trader invitation'+(latest.seated?'':'. The seat is taken when a wallet sends the first offer.')]]);
   show('facts',true);
   const total=offer&&sol(offer.lamports),unit=offer&&unitLine(offer.lamports,terms.units);
   let outcome,detail,tone='wait';
@@ -613,7 +618,7 @@ async function bind() {
   session=await module.connectRoom({roomId:id,roomCredential:token,progress:(msg,stage,signature)=>{
     byId('swapStatus').textContent=msg;
     // Sending the swap and waiting until it is final is one long step, and no check runs meanwhile.
-    if(stage){setWindow(stage);paintStage(stage);show('advance',false);}
+    if(stage){setWindow(stage);paintStage(stage);show('advance',false);byId('swapNext').textContent='';}
     if(stage==='finalized')showReceipt(signature);
   },provider,role,ownerSells:terms.side==='Sell',network:NET.name,decimals:A.ASSETS.TECH.decimals,mint:mintOf(coin),symbol:nameOf(coin),quantity:A.format(terms.units,'TECH'),payment:A.format(offer.lamports,'SOL'),wallets:()=>Array.from(standardWallets),// Asked in the page, not with a browser dialog: a dialog blocks the wallet and cannot be read by assistive tools reliably.
     confirm:(text,label,keep)=>new Promise(resolve=>{

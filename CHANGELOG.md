@@ -11,6 +11,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - CI now checks that every page carries a strict Content-Security-Policy with no inline code, and that the security headers stay in place on every route.
 - A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
 - Either side can stop a swap that has not been signed: “Cancel and take my deposit back” ends it for both and withdraws the deposit to the public wallet. The other side sees it and gets the same button for its own deposit.
+- The offer form shows the coin, its mint and the network before your wallet is asked for the first time, as the room already did for the buyer.
 - A countdown shows both traders how long a signed swap can still settle. Its pace is measured from Solana's blocks.
 - A browser test takes two wallets through the room page, from the invitation to the receipt, on a desktop and a phone screen. It also checks that the service never receives the key, the price or the size of a private room. CI runs it on every change.
 - `settlement/local-site.mjs` serves the page and the room service on one local address, with the security headers of the deployment.
@@ -23,7 +24,9 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 ### Fixed
 
 - “Withdraw to my wallet” failed for tokens, so a buyer could not move a received token out of the private balance. SOL was not affected and nothing was lost. The page compared the target of the withdrawal with the wallet address, but a token goes to the wallet's token account. The check now names the exact account for each coin.
-- A step that fails inside the privacy SDK now shows the reason. Before, the page showed only a code such as `WALLET_BUILD_WITHDRAWAL`.
+- A step that fails inside the privacy SDK now shows the reason. Before, the page showed only a code such as `WALLET_BUILD_WITHDRAWAL`. An error from Solana says what to do instead of naming a command to run.
+- When the public Solana endpoint refused requests, for example with both wallets behind one internet connection, every request asked again on its own and kept the limit exceeded. The page now waits as a whole and goes on by itself. While a signature waits, it also asks for the block height half as often.
+- After the seller had sent the swap, the page still asked the seller to sign it.
 - The page itself used up about half of the time the seller has to sign: it asked the room, Solana and the wallet registry one after another, and some of it twice. It now asks everything at once, looks a fresh swap up directly on Solana instead of through the room service, and opens the wallet only while at least 12 seconds are left.
 - While a sent swap waited to become final, the seller's page still showed the countdown and the button to sign. It now shows the swap as submitted, and the receipt as soon as the swap is final.
 - The page promised the seller about a minute to sign after the buyer. Solana halved its block time during 2026, so it is about 30 seconds. The page, the room guide and the docs say so now.
@@ -32,6 +35,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - A new room service whose very first request was invalid could not open rooms until it was restarted. It now saves its database changes before it relies on them.
 - While a swap signed by both wallets still waits to be sent, the settlement steps no longer mark it as submitted.
 - A label beside a long signature, for example on the receipt, no longer breaks inside a word.
+- On a phone, the choice of who can answer an offer was cut off. It is short now, and a line below says what it means.
 - The old `/preview/` redirect page had no Content-Security-Policy. It has the same strict policy as the other pages now.
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
 - A malformed answer from the price source, or a malformed coin name, now gets a clear error instead of a generic one.

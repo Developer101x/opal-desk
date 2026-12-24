@@ -99,6 +99,14 @@ You approved a deposit, a registration or a withdrawal too late, and it was not 
 
 A deposit, a payment proof or a withdrawal stopped inside the privacy software. What follows names the reason, for example `WALLET_SYNC` while your private balance is still being read. Press the same button again after a few seconds. If the same text comes back, [open an issue](https://github.com/Developer101x/opal-desk/issues) and include that text. It never holds a key, but it can name a public wallet address.
 
+> does not answer right now. It limits how often one internet connection may ask. Try again in a few seconds, nothing is sent twice.
+
+The public Solana endpoint refuses a connection that asks too often. That happens most easily when both traders sit behind the same internet connection, for example when you test with two wallets at home. The page waits and asks again by itself for up to half a minute before it shows this. Press the same button again.
+
+> Try it again in a few seconds, nothing is sent twice.
+
+Solana answered with an error. The number in the message names it. Press the same button again. If the same number comes back, [open an issue](https://github.com/Developer101x/opal-desk/issues) and include it.
+
 SOL in your wallet pays network fees. It does not pay for the swap until you deposit it into your private balance. The page names the amount that is missing on your side.
 
 ## Signing the swap

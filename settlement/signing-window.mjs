@@ -22,3 +22,11 @@ export function signingWindow() {
     },
   };
 }
+
+// Whether a signature can still settle, and the height that says how long. It is expired for good once
+// a final block is past its end. The final height is behind the confirmed one, so it is asked for only
+// when the confirmed one has passed the end. The public endpoint limits how often a page may ask.
+export async function expiry(lastValidBlockHeight, height) {
+  const last = BigInt(lastValidBlockHeight), now = await height('confirmed');
+  return { now, dead: now > last && await height('finalized') > last };
+}

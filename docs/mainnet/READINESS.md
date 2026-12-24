@@ -60,7 +60,7 @@ Still open:
 
 - [x] The room page states the network and "real funds" on mainnet, from the network config.
 - [ ] Same for the landing page, docs and FAQ.
-- [ ] Before the first wallet prompt, show the role, token, quantity, total SOL, network and the mint to check. Mainnet mints link to Solscan without `?cluster=devnet`.
+- [x] Before the first wallet prompt, show the role, token, quantity, total SOL, network and the mint to check. The offer form shows them above the button and the room shows them to both sides. Mainnet mints link to Solscan without `?cluster=devnet`. Test: `settlement/room-page.browser.mjs`.
 - [ ] Use official token images and mints for real coins. Mark a future Opal token "Coming soon" while it has no confirmed contract.
 - [ ] Don't describe tech.fun automatic submission, a partnership or mainnet trading as available until each is confirmed. The README states that Opal Desk is not affiliated with tech.fun.
 - [ ] Document the privacy limits in the UI and docs. Deposits and withdrawals are public. Swap signers and the program call are public. In a public offer the service holds the room key. In an invite room, anyone with the link can read the quote.

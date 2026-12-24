@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WalletError } from '@heliuslabs/spr/wallet';
+import { SolanaError, SOLANA_ERROR__JSON_RPC__INTERNAL_ERROR, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR } from '@solana/kit';
 import { explained, refusal } from './refusal.mjs';
 import { network } from './network.mjs';
 
@@ -30,6 +31,15 @@ test('a step that failed inside the privacy SDK shows the reason, not only a cod
   assert.equal(explained(error).message, 'This step did not finish. Try it again, nothing is sent twice. The privacy SDK says: WALLET_BUILD_WITHDRAWAL · WALLET_CREATE_TRANSFER · WALLET_INSUFFICIENT_BALANCE {"requested":"5","available":"0"}');
   assert.equal(explained(error).cause, error);
   assert.match(explained(new WalletError('WALLET_BUILD_WITHDRAWAL', { cause: Error('Withdrawal changed') })).message, /says: WALLET_BUILD_WITHDRAWAL · Withdrawal changed$/);
+});
+
+test('an error of Solana Kit does not tell the person to run a command', () => {
+  const http = new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, { headers: new Headers(), message: 'Internal Server Error', statusCode: 500 });
+  assert.equal(explained(http).message, 'Solana did not accept this step (error 8100002, HTTP 500). Try it again in a few seconds, nothing is sent twice.');
+  assert.equal(explained(http).cause, http);
+  const rpc = new SolanaError(SOLANA_ERROR__JSON_RPC__INTERNAL_ERROR, { __serverMessage: 'x' });
+  assert.equal(explained(rpc).message, 'Solana did not accept this step (error -32603). Try it again in a few seconds, nothing is sent twice.');
+  assert.match(explained(new WalletError('WALLET_SYNC', { cause: http })).message, /says: WALLET_SYNC · Solana error 8100002, HTTP 500$/);
 });
 
 test('an error that already says what happened stays as it is', () => {

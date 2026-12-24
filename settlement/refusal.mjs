@@ -13,12 +13,16 @@ export function refusal({ label, err, logs = [], refreshed = false, net }) {
   return label + ' would fail on ' + net.short + ', so it was not sent.' + advice + ' ' + net.short + ' says: ' + why + (useful ? ' · ' + useful : '');
 }
 
-// The privacy SDK reports a failed step as a bare code and keeps the reasons inside the error. The
-// page shows the message, so the reasons belong in it. An error in plain words stays as it is.
+// The privacy SDK reports a failed step as a bare code and keeps the reasons inside the error. Solana
+// Kit shortens its messages in a page to a number and a command to look it up. The person sees the
+// message, so it has to say what happened and what to do. An error in plain words stays as it is.
 export function explained(error) {
+  const solana = ({ context }) => context.__code + (context.statusCode ? ', HTTP ' + context.statusCode : '');
+  if (error?.name === 'SolanaError')
+    return Error('Solana did not accept this step (error ' + solana(error) + '). Try it again in a few seconds, nothing is sent twice.', { cause: error });
   if (!/^[A-Z]+(_[A-Z0-9]+)+$/.test(error?.message || '')) return error;
   const said = [];
   for (let at = error; at?.message && said.length < 6; at = at.cause)
-    said.push(String(at.message).slice(0, 160) + (at.details ? ' ' + JSON.stringify(at.details) : ''));
+    said.push(at.name === 'SolanaError' ? 'Solana error ' + solana(at) : String(at.message).slice(0, 200) + (at.details ? ' ' + JSON.stringify(at.details) : ''));
   return Error('This step did not finish. Try it again, nothing is sent twice. The privacy SDK says: ' + said.join(' · '), { cause: error });
 }

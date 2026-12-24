@@ -7,9 +7,10 @@ import {authorizedPrivateTransactionMaterial} from './node_modules/@heliuslabs/s
 import {compileSwap,verifyPaymentOutput} from './swap.mjs';
 import {combineSettlementSignatures,verifySettlementSignature} from '../public/settlement-signatures.mjs';
 import {network} from './network.mjs';
-import {signingWindow} from './signing-window.mjs';
+import {expiry,signingWindow} from './signing-window.mjs';
 import {explained,refusal} from './refusal.mjs';
 import {approveWithdrawal} from './withdrawal.mjs';
+import {patientFetch} from './patient-fetch.mjs';
 const defaultMint='Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4';
 const hex=b=>Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
 const bytes=s=>Uint8Array.from(s.match(/../g)||[],v=>parseInt(v,16));
@@ -18,7 +19,9 @@ const encode=o=>JSON.stringify(o,(_,v)=>typeof v==='bigint'?{int:String(v)}:v in
 const decode=s=>JSON.parse(s,(_,v)=>v && typeof v==='object'&&Object.keys(v).length===1?(typeof v.int==='string'?BigInt(v.int):typeof v.bytes==='string'?bytes(v.bytes):v):v);
 const units=(s,n)=>{const [w,f='']=s.split('.');if(f.length>n)throw Error('Amount exceeds token precision');return BigInt(w+f.padEnd(n,'0'));};
 const insist=(ok,message)=>{if(!ok)throw Error(message);};
-export async function connectRoom(ctx){
+// The settlement session of one wallet in one room. What goes wrong reaches the person in words.
+export const connectRoom=ctx=>openSession(ctx).catch(error=>{throw explained(error);});
+async function openSession(ctx){
  // Devnet unless the page names another network. A locked mainnet throws here, before any wallet prompt.
  const net=network(ctx.network||'devnet'),genesis=net.genesis;
  insist(net.testAssets||ctx.mint,'Name the token mint for this room');
@@ -49,16 +52,12 @@ export async function connectRoom(ctx){
    const grant=hex(await sign(new TextEncoder().encode([net.relayGrant,ctx.roomId,me,key,String(expires)].join('\n'))));
    return session={pair,key,expires,grant};
  }
+ // Everything this session asks Solana goes through one place, so all of it waits when the endpoint refuses.
+ const solanaUrl=new URL(net.rpcUrl,globalThis.location?.origin).href,askSolana=patientFetch({network:net.short,fetch:request=>fetch(request)});
  async function transport(input,init){
    const req=new Request(input,init),url=new URL(req.url);
-   if(url.hostname!=='opal-sdk.invalid'){
-     // The public Devnet endpoint rate limits bursts. Wait briefly and ask again instead of failing the step.
-     for(let attempt=0;;attempt++){
-       const response=await fetch(req.clone());
-       if(response.status!==429||attempt>=5)return response;
-       await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
-     }
-   }
+   if(url.href===solanaUrl)return askSolana(req);
+   if(url.hostname!=='opal-sdk.invalid')return fetch(req);
    const body=new Uint8Array(await req.arrayBuffer()),route=url.pathname.slice(1),nonce=url.searchParams.get('nonce')||'',stamp=String(Math.floor(Date.now()/1000));
    const s=await relaySession();
    const signature=new Uint8Array(await crypto.subtle.sign('Ed25519',s.pair.privateKey,new TextEncoder().encode([ctx.roomId,net.relayDomain,stamp,req.method,route,nonce,hex(new Uint8Array(await crypto.subtle.digest('SHA-256',body)))].join('\n'))));
@@ -66,7 +65,7 @@ export async function connectRoom(ctx){
    for(const [k,v] of Object.entries({Owner:me,Method:req.method,Time:stamp,Sig:hex(signature),Session:s.key,Expires:String(s.expires),Grant:s.grant}))headers.set('X-Opal-'+k,v);
    return fetch('/api/devnet?'+new URLSearchParams({route,nonce}),{method:'POST',headers,body,redirect:'error'});
  }
- const client=new SprClient({solanaRpcUrl:new URL(net.rpcUrl,globalThis.location?.origin).href,indexerUrl:'https://opal-sdk.invalid',proverUrl:'https://opal-sdk.invalid',fetch:transport,proverTee:SignedTeePolicy.forNetwork(net.teePolicy)});
+ const client=new SprClient({solanaRpcUrl:solanaUrl,indexerUrl:'https://opal-sdk.invalid',proverUrl:'https://opal-sdk.invalid',fetch:transport,proverTee:SignedTeePolicy.forNetwork(net.teePolicy)});
  insist(await client.solanaRpc.getGenesisHash().send()===genesis,'Wrong Solana network');
  insist((await fetchAssetMetadata(client,mint)).decimals===places,'This token’s decimals differ from the room. Nothing was signed.');
  // Privacy Rings derives the private keys from a wallet signature over an off-chain message.
@@ -342,7 +341,7 @@ export async function connectRoom(ctx){
  // it is told about one here.
  const recent=async id=>{
    try{
-     const [status]=(await client.solanaRpc.getSignatureStatuses([id]).send()).value;
+     const [status]=(await client.solanaRpc.getSignatureStatuses([id]).send(ctx.history&&{abortSignal:AbortSignal.timeout(2500)})).value;
      if(status?.confirmationStatus==='finalized')ctx.history?.([id]).catch(()=>{});
      return {status};
    }catch(error){
@@ -354,9 +353,10 @@ export async function connectRoom(ctx){
    if(!current)return {};
    // The time to sign runs while this page asks, so the questions go out together. The buyer opened
    // this round only after checking that every earlier draft expired unsettled, and the payments can
-   // be spent once, so the earlier drafts are not asked again while time is short.
-   const {lifetime}=current.buyer,asked=gone.has(current.id)?{}:recent(current.id);
-   const [dead,now]=await Promise.all([lapsed(lifetime),height('confirmed')]);
+   // be spent once, so the earlier drafts are not asked again while time is short. A draft that was
+   // found expired and unsettled before stays that way, and costs no question at all.
+   const known=gone.has(current.id),asked=known?{}:recent(current.id);
+   const {dead,now}=known?{dead:true}:await expiry(current.buyer.lifetime.lastValidBlockHeight,height);
    if(!dead){
      const {status,error}=await asked;
      if(error)throw error;

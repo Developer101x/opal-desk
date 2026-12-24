@@ -186,6 +186,38 @@ describe('room page', { concurrency: 3 }, () => {
     assert.deepEqual([seller, buyer].map(who => who.asked.map(message => message.split('\n')[3])), [['create', 'decline', 'accept'], ['quote', 'quote']]);
   });
 
+  test('before a wallet is asked for the first time, its owner reads the coin, the mint, the amounts and the network', async t => {
+    const seller = await person(t, 'seller'), buyer = await person(t, 'buyer', { viewport: PHONE, tech: 0 });
+    const mint = who => who.page.locator('a:visible', { hasText: TECH }).getAttribute('href');
+    await seller.page.goto(site.origin + '/desk.html');
+    await connect(seller);
+    await sees(seller, 'holding', 'This wallet holds 5,000 Test-TECH v3 in public.');
+    assert.equal(await seller.page.locator('#intentRows').isVisible(), false, 'nothing to check in an empty form');
+    await seller.page.fill('#qty', '1000');
+    await seller.page.fill('#askTotal', '0.035');
+    await sees(seller, 'intent', 'You offer 1,000 Test-TECH v3 for 0.035 SOL in total (0.000035 SOL per TECH).');
+    for (const words of ['Test-TECH v3', 'It has no market value.', TECH, 'Check this address before you sign.', 'Solana Devnet, test assets only']) await sees(seller, 'intentRows', words);
+    assert.equal(await mint(seller), 'https://solscan.io/token/' + TECH + '?cluster=devnet');
+    const notices = () => seller.page.evaluate(() => ['privateNotice', 'publicNotice'].filter(id => !document.getElementById(id).hidden));
+    await sees(seller, 'privateNotice', 'Only the person with your trader invitation can answer.');
+    assert.deepEqual(await notices(), ['privateNotice']);
+    await seller.page.selectOption('#visibility', 'public');
+    await sees(seller, 'publicNotice', 'Anyone can see your side and quantity.');
+    assert.deepEqual(await notices(), ['publicNotice']);
+    await seller.page.selectOption('#visibility', 'private');
+    assert.deepEqual(await notices(), ['privateNotice']);
+    assert.deepEqual(seller.asked, []);
+    await press(seller, 'createButton');
+    await sees(seller, 'heading', 'You are selling 1,000 Test-TECH v3.');
+
+    await buyer.page.goto(await invitationFrom(seller));
+    await sees(buyer, 'heading', 'You are buying 1,000 Test-TECH v3.');
+    await connect(buyer);
+    for (const words of ['You buy TECH and pay SOL', '1,000 Test-TECH v3', 'The seller asks 0.035 SOL in total', TECH, 'Check this address before you sign.', 'Solana Devnet, test assets only']) await sees(buyer, 'facts', words);
+    assert.equal(await mint(buyer), 'https://solscan.io/token/' + TECH + '?cluster=devnet');
+    assert.deepEqual(buyer.asked, []);
+  });
+
   test('the service learns neither key, price nor size of a private room, and no address carries a credential', async t => {
     const { seller, buyer, invitation } = await agreed(t, { qty: '1234.5', ask: '0.0345' });
     const [id, inviteToken, key] = invitation.split('#')[1].split('.');
@@ -339,6 +371,7 @@ describe('room page', { concurrency: 3 }, () => {
     await seller.page.evaluate(() => window.standIn.sent());
     assert.deepEqual((await stages(seller)).on, ['Submitted']);
     for (const id of ['signingWindow', 'advance', 'stop']) assert.equal(await seller.page.locator('#' + id).isVisible(), false, id + ' is gone');
+    assert.equal(await seller.page.locator('#swapNext').textContent(), '', 'the page no longer asks for a signature');
 
     await seller.page.evaluate(() => window.standIn.final());
     await sees(seller, 'receipt', 'Swap finalized on Devnet');
