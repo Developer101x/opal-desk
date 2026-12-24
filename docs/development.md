@@ -89,7 +89,7 @@ It also names the region the functions run in (`regions`). Keep it the region of
 
 `settlement/capture-walkthrough.mjs` records a full Devnet swap with two disposable test wallets and writes the images under `public/walkthrough/`. It needs Playwright, Chrome, Python with `solders`, and funded test wallets. `OPAL_PLAYWRIGHT` and `OPAL_PYTHON` name them when they are not on the default path.
 
-To try a page that is not released yet against the deployed service, name its files: `OPAL_SERVE=desk.html,room.js,room.css,devnet-room.mjs`. They then come from this checkout. With `OPAL_WITHDRAW=1` both sides also withdraw what they received, and with `OPAL_REVERSED=1` the two test wallets change sides.
+To try a page that is not released yet against the deployed service, name its files: `OPAL_SERVE=desk.html,room.js,wallet.js,room.css,devnet-room.mjs`. They then come from this checkout. With `OPAL_WITHDRAW=1` both sides also withdraw what they received, with `OPAL_REVERSED=1` the two test wallets change sides, and with `OPAL_CLOCK=-10` the clocks of both browsers are ten minutes slow.
 
 Two more scripts play what can go wrong, with the same two wallets:
 

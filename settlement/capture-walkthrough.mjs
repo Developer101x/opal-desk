@@ -42,7 +42,7 @@ while(Date.now()<end&&done<2){
  }
  await new Promise(r=>setTimeout(r,2500));
 }
-for(const w of [seller,buyer]){console.log(w.name,'swap signatures',w.stats.swapSignatures,'own',w.stats.ownSignatures,'sends',w.stats.sends.length,'prompts',w.stats.dialogs);
+for(const w of [seller,buyer]){console.log(w.name,'swap signatures',w.stats.swapSignatures,'own',w.stats.ownSignatures,'sends',w.stats.sends.length,'prompts',w.stats.dialogs,'signed messages',w.stats.messages);
  console.log(w.name,'receipt:',(await w.page.locator('#receipt').innerText().catch(()=>'none')).replace(/\s+/g,' ').slice(0,400));}
 signingTimeline(seller,buyer);
 console.log(done===2?'BOTH RECEIPTS':'NOT FINISHED');

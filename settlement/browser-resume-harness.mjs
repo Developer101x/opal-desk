@@ -31,7 +31,9 @@ const reversed=name=>process.env.OPAL_REVERSED?{seller:'buyer',buyer:'seller'}[n
 export async function openWallet(browser,name,{serve=unreleased,localRooms=process.env.OPAL_LOCAL_ROOMS,account=reversed(name)}={}){
  const address=signer(account,'address');
  const context=await browser.newContext({permissions:['clipboard-read','clipboard-write'],...(process.env.OPAL_VIEWPORT?{viewport:{width:Number(process.env.OPAL_VIEWPORT.split('x')[0]),height:Number(process.env.OPAL_VIEWPORT.split('x')[1])},deviceScaleFactor:2}:{})});
- const stats={swapSignatures:0,ownSignatures:0,sends:[],dialogs:[]};
+ const stats={swapSignatures:0,ownSignatures:0,messages:[],sends:[],dialogs:[]};
+ // OPAL_CLOCK=-10 sets the clock of this browser ten minutes back.
+ if(process.env.OPAL_CLOCK)await context.addInitScript(ahead=>{const now=Date.now;Date.now=()=>now()+ahead;},process.env.OPAL_CLOCK*60000);
  for(const [file,path] of Object.entries(serve))
   await context.route(url=>url.origin===origin&&url.pathname==='/'+file,route=>route.fulfill({
    contentType:file.endsWith('html')?'text/html':file.endsWith('css')?'text/css':'text/javascript',body:readFileSync(path)}));
@@ -56,7 +58,7 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms=proce
  // Every request and wallet signature of this page with its start and length, for signingTimeline().
  const timeline=[],started=new Map(),done=(at,what)=>timeline.push({name,at,ms:Date.now()-at,what});
  const guard=frame=>{if(new URL(frame.url()).origin!==origin)throw Error('Wrong origin');};
- await context.exposeBinding('testSign',({frame},payload)=>{guard(frame);return Array.from(Buffer.from(signer(account,'sign',Buffer.from(payload)),'base64'));});
+ await context.exposeBinding('testSign',({frame},payload)=>{guard(frame);stats.messages.push(payload[0]===0xff?'keys of the private balance':Buffer.from(payload).toString().split('\n')[0]);return Array.from(Buffer.from(signer(account,'sign',Buffer.from(payload)),'base64'));});
  await context.exposeBinding('signDevnetTx',({frame},payload)=>{
   guard(frame);
   const tx=getTransactionDecoder().decode(Uint8Array.from(payload));
