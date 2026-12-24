@@ -693,6 +693,20 @@ def test_a_new_instance_looks_once_which_tables_exist():
         assert db.committed == 1, "saved on its own, also when the request is refused further down"
 
 
+def test_an_instance_that_waited_for_another_one_leaves_the_new_tables_alone():
+    # Changing them again would lock out, or deadlock with, the requests the first instance already answers.
+    class Meanwhile(Db):
+        def execute(self, sql, params=None):
+            if "pg_advisory_xact_lock" in sql:
+                self.answers = {"information_schema": [{"name": name} for name in rooms.COLUMNS]}
+            return super().execute(sql, params)
+    db = Meanwhile()
+    with patched(rooms, MIGRATED=False):
+        rooms.migrate(db)
+        assert rooms.MIGRATED is True
+    assert not [sql for sql, _ in db.log if "CREATE" in sql or "ALTER" in sql]
+
+
 def test_an_unexpected_error_makes_the_next_request_look_at_the_tables_again():
     def failing(url, **options):
         raise RuntimeError("relation does not exist")

@@ -462,16 +462,21 @@ COLUMNS = {"opal_rooms.revision", "opal_rooms.declined", "opal_signers.trader", 
 MIGRATED = False
 
 
+def incomplete(db):
+    have = {r["name"] for r in db.execute("""SELECT table_name || '.' || column_name AS name
+        FROM information_schema.columns WHERE table_schema=current_schema()""").fetchall()}
+    return not COLUMNS <= have
+
+
 def migrate(db):
     """Creates what is missing, looked up once per function instance: every statement is a round trip."""
     global MIGRATED
     if MIGRATED:
         return
-    have = {r["name"] for r in db.execute("""SELECT table_name || '.' || column_name AS name
-        FROM information_schema.columns WHERE table_schema=current_schema()""").fetchall()}
-    if not COLUMNS <= have:
+    if incomplete(db):
         db.execute("SELECT pg_advisory_xact_lock(724018)")
-        db.execute(TABLES)
+        if incomplete(db):  # Unless another instance did it while this one waited for the lock.
+            db.execute(TABLES)
         db.commit()  # Saved on its own: a request that is refused further down rolls back.
     MIGRATED = True
 
