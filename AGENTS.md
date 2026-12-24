@@ -72,7 +72,7 @@ python3 -m http.server 8080 --directory public
 - **Decimals differ per network:** 6 for the Devnet test tokens, 9 for the real coins. Read the value from the network table. Do not hard-code it.
 - **The invite key lives in the URL fragment.** Never send it to the service, log it or put it in a query string. Public offers are different: there the service holds the room key.
 - **Strict Content-Security-Policy.** `default-src 'self'`. No inline scripts, third-party scripts, fonts or analytics.
-- **Browser state and room state can disagree after a reload.** Resuming an interrupted swap is open work. Read the first task in the readiness checklist before touching that flow.
+- **Browser state and room state can disagree after a reload.** The session takes the next step from the room and from Devnet, never from what this tab remembers (`next()` in `settlement/browser-room.mjs`). After a change to that flow, run `settlement/resume-walkthrough.mjs` and `settlement/cancel-walkthrough.mjs` again ([development.md](docs/development.md#recording-a-swap)).
 - **`@heliuslabs/spr` is pinned.** Upgrade it only together with a full two-wallet Devnet swap, and record that swap in `settlement/verified-swap.json`. `npm test` compares the two.
 
 ## When you change the page

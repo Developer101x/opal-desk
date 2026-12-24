@@ -14,12 +14,12 @@ About 1,960 lines at the commit under review (line counts as of 16 December 2026
 | --- | --- | --- | --- |
 | Swap construction | `settlement/swap.mjs` | 49 | Checks each leg's output against recipient, mint, amount and tree. Only the signer-authorized circuit is allowed. No public transfers or program data can be injected. |
 | Joint signing | `public/settlement-signatures.mjs` | 37 | Exactly two signers, buyer in slot 0. Each signature is verified over the locally compiled message. A peer cannot substitute message bytes. |
-| Browser settlement | `settlement/browser-room.mjs` with `withdrawal.mjs`, `signing-window.mjs`, `patient-fetch.mjs` and `refusal.mjs` (bundled to `public/devnet-room.mjs`) | 402 | Key derivation, including the HKDF fallback for wallets that won't sign the Rings derivation message. The relay session key. Checks on what a wallet may change in a transaction. Deposit, prepare, sign, settle, cancel and withdraw flows. Draft rounds and blockhash expiry. Resume state in `localStorage`. |
+| Browser settlement | `settlement/browser-room.mjs` with `withdrawal.mjs`, `signing-window.mjs`, `patient-fetch.mjs` and `refusal.mjs` (bundled to `public/devnet-room.mjs`) | 580 | Key derivation, including the HKDF fallback for wallets that won't sign the Rings derivation message. The relay session key. Checks on what a wallet may change in a transaction. Deposit, prepare, sign, settle, cancel and withdraw flows. Draft rounds and blockhash expiry. Resume state in `localStorage`. |
 | Private payment helper | `settlement/private-wallet.mjs` | 53 | Selecting inputs and proving a payment outside the browser. |
-| Network selection | `settlement/network.mjs`, `api/_network.py` | 145 | Mainnet locks. Domain separation of all signed messages. No way to mix networks between the page, the bundle and the service. |
-| Room service | `api/rooms.py` | 463 | Capability tokens, wallet-signed actions, quote revisions and acceptance, offer claiming, swap-part storage and conflict rules, cancellation, settled-swap verification. Data stored and logged. |
-| Privacy relay | `api/devnet.py`, `api/_keys.py` | 96 (175 since 19 December) | Refusal of small-order keys. Request authentication (room credential, wallet grant, session key), route allowlist, replay window and the per-wallet request budget, size limits, no open proxying of the Helius key, redirect handling. |
-| Room page | `public/room.js`, `public/wallet.js`, `public/amounts.js` | 773 | Amount parsing and units. What is shown before each signature, compared with what is signed. Invite-link fragment handling. Network label. Content-Security-Policy in `desk.html`. |
+| Network selection | `settlement/network.mjs`, `api/_network.py` | 190 | Mainnet locks. Domain separation of all signed messages. No way to mix networks between the page, the bundle and the service. |
+| Room service | `api/rooms.py` | 520 | Capability tokens, wallet-signed actions, quote revisions and acceptance, offer claiming, swap-part storage and conflict rules, cancellation, settled-swap verification. Data stored and logged. |
+| Privacy relay | `api/devnet.py`, `api/_keys.py` | 175 | Refusal of small-order keys. Request authentication (room credential, wallet grant, session key), route allowlist, replay window and the per-wallet request budget, size limits, no open proxying of the Helius key, redirect handling. |
+| Room page | `public/room.js`, `public/wallet.js`, `public/amounts.js` | 875 | Amount parsing and units. What is shown before each signature, compared with what is signed. Invite-link fragment handling. Network label. Content-Security-Policy in `desk.html`. |
 
 ## Questions we want answered
 
@@ -42,9 +42,9 @@ About 1,960 lines at the commit under review (line counts as of 16 December 2026
 
 ## What we provide
 
-- The repository at a tagged commit. The interrupted-swap work and the open items in READINESS.md section 3 should land first, so the review covers the code that will ship.
+- The repository at a tagged commit. The open items in READINESS.md section 3 should land first, so the review covers the code that will ship.
 - The Devnet deployment and funded Devnet test wallets for both roles.
-- The finalized Devnet swap as a reference: [Solscan](https://solscan.io/tx/32nX8WuYzkMjYciddt5UmTTUaWm8RiBz5YLVKLp3sb1hRG5pu67oSjVTMfn6nT26yB4nDaDhcPBpgo27NS1knV3j?cluster=devnet).
+- Finalized Devnet transactions as a reference: a [swap](https://solscan.io/tx/reuS9Qv2TvnbCYeTuNw9FmPx9WctBf1nsxjkLxRM8K8NsAgGPdDRYrQRKua8BsEPZPU7s8RtECsWJuJDcBPC1Xb?cluster=devnet), a [swap after both sides were interrupted](https://solscan.io/tx/2WRP2hQUuVG8PzSHgpDfqqQ1iSnWjGejRS4oHC8c7gzcy2qNRT46653KsSyotvXtPxzoMexgm124AyVykzSnqBDy?cluster=devnet), and the withdrawal of a [token](https://solscan.io/tx/36gCRdS5ZcbyriD5UgxVjwV5Go7wGQfxHVbbwFVJ5DK3F68qaMBoCgg1gVXM6i1V1iNowD78VpjXosQjWzBvHqx9?cluster=devnet) and of [SOL](https://solscan.io/tx/4163CRHkXjS9ovNqkAS5Tw2beFcCJJcMWhm5giREHEZSR1KcbwfvfuqBuPXVGqoTZmCJybyrQa8FBi4wNwAy5Kjv?cluster=devnet).
 - Tests: `cd settlement && npm test`, `python3 -I api/_network_test.py`, and `settlement/rooms_api_test.py` against a local room API.
 - A point of contact and a private channel for reporting critical findings.
 

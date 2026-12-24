@@ -36,7 +36,8 @@ export async function connectRoom(ctx) {
     next: async () => { const { until, ...next } = stand.next; stand.log.push('check ' + next.draft); return until ? { ...next, secondsLeft: Math.max(0, Math.round((until - Date.now()) / 1000)) } : next; },
     amounts: async () => { await stand.amounts; return { tech: 0n, sol: 0n, registered: true }; }, register: step('register'), deposit: step('deposit'),
     prepare: step('prepare', { stage: 'prepare', text: 'Your payment is prepared.' }),
-    authorize: step('authorize', { stage: 'signed', text: 'Signed.' }), settle: step('settle'), withdraw: step('withdraw'),
+    authorize: step('authorize', { stage: 'signed', text: 'Signed.' }), settle: step('settle'),
+    withdraw: async () => { await step('withdraw')(); return 'Withdrawal confirmed · ' + '4'.repeat(88); },
     async cancel() {
       const over = (await ctx.read()).parts.some(part => part.phase === 'cancel');
       if (!await ctx.confirm(over ? 'Withdraw?' : 'Cancel?', over ? 'Withdraw now' : 'Cancel and withdraw', over ? undefined : 'Keep the swap')) throw Error('Nothing was cancelled.');
@@ -383,8 +384,16 @@ describe('room page', { concurrency: 3 }, () => {
     assert.deepEqual((await stages(seller)).on, []);
     await seller.page.waitForFunction(() => !document.getElementById('error').textContent);
     // The privacy service can take a minute to show the new balance. The withdrawal starts all the same.
+    await sees(seller, 'receiptNote', 'Withdraw before this room closes on');
     await press(seller, 'withdraw');
-    await sees(seller, 'withdrawStatus', 'withdraw ran');
+    await sees(seller, 'withdrawStatus', 'Withdrawal confirmed');
+    const settled = async () => {
+      await sees(seller, 'receiptNote', 'This swap is final, and what you received is in your public wallet.');
+      assert.equal(await seller.page.locator('#withdraw').isVisible(), false, 'nothing is left to withdraw');
+    };
+    await settled();
+    await seller.page.reload();
+    await settled();
   });
 
   test('either side can stop a swap that has not settled, and the other side learns it', async t => {
@@ -426,7 +435,7 @@ describe('room page', { concurrency: 3 }, () => {
     await seller.page.reload();
     await sees(seller, 'outcome', 'Swap cancelled.');
     await sees(seller, 'detail', 'Your deposit is back in your public wallet.');
-    for (const id of ['advance', 'stop']) assert.equal(await seller.page.locator('#' + id).isVisible(), false, id + ' is gone');
+    assert.equal(await seller.page.locator('#settlement').isVisible(), false, 'nothing is left to settle');
 
     // Another browser does not know about the withdrawal, so it still offers one.
     await seller.page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('opal-returned:')).forEach(key => localStorage.removeItem(key)));
