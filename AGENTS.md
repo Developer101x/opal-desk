@@ -70,7 +70,7 @@ python3 -m http.server 8080 --directory public
 - **The invite key lives in the URL fragment.** Never send it to the service, log it or put it in a query string. Public offers are different: there the service holds the room key.
 - **Strict Content-Security-Policy.** `default-src 'self'`. No inline scripts, third-party scripts, fonts or analytics.
 - **Browser state and room state can disagree after a reload.** Resuming an interrupted swap is open work. Read the first task in the readiness checklist before touching that flow.
-- **`@heliuslabs/spr` is pinned.** Upgrade it only together with a full two-wallet Devnet swap.
+- **`@heliuslabs/spr` is pinned.** Upgrade it only together with a full two-wallet Devnet swap, and record that swap in `settlement/verified-swap.json`. `npm test` compares the two.
 
 ## When you change the page
 

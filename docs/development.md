@@ -66,6 +66,13 @@ CI compares this table and `.env.example` with what the functions read (`scripts
 
 `settlement/capture-walkthrough.mjs` records a full Devnet swap with two disposable test wallets and writes the images under `public/walkthrough/`. It needs Playwright, Chrome, Python with `solders`, and funded test wallets. The script currently uses local paths for Playwright and Python.
 
+### After a verified swap
+
+`settlement/verified-swap.json` names the last two-wallet swap that finalized with this code: its signature and slot, the date, and the versions of the privacy SDK and `@solana/kit` it ran with. Update it whenever you repeat the swap. Two checks read it:
+
+- `npm test` fails when a pinned version differs from the one in the record. An SDK upgrade therefore needs a new swap first.
+- `node scripts/check-devnet-program.mjs` asks Devnet whether the privacy program was redeployed after that swap. Helius updates it without notice, and an update can refuse swaps that worked the day before. The *Devnet watch* workflow runs it every day and opens an issue when the swap has to be repeated.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
@@ -75,6 +82,8 @@ CI compares this table and `.env.example` with what the functions read (`scripts
 | Settlement tests and bundle | `npm test`, then a rebuild that must match the committed bundle |
 | Room service tests | Network lock, kill switch and network tables, then room states against PostgreSQL 16 |
 | Mainnet lock, links and config | `scripts/check-mainnet-lock.mjs`, relative Markdown links, site links and assets (`scripts/check-site.mjs`), environment variables against `.env.example` and the table above (`scripts/check-env.py`), JSON files, page scripts, a scan for committed keys |
+
+`.github/workflows/devnet-watch.yml` runs once a day and needs the network, so it is not part of CI. See [After a verified swap](#after-a-verified-swap).
 
 ## Releases
 

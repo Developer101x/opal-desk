@@ -1,0 +1,48 @@
+# Once a day: has the privacy program on Devnet changed since the last verified two-wallet swap?
+# If so, one issue is opened, and closed again once a new swap is recorded. This is separate from
+# ci.yml because it needs the network, and a change at Helius must not fail someone's pull request.
+name: Devnet watch
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: devnet-watch
+
+jobs:
+  program:
+    name: Privacy program against the last verified swap
+    if: github.repository == 'Developer101x/opal-desk'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Compare
+        id: compare
+        run: |
+          code=0
+          node scripts/check-devnet-program.mjs > result.md || code=$?
+          cat result.md | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" -le 1 ]
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGED: ${{ steps.compare.outputs.code }}
+          TITLE: "Repeat the two-wallet Devnet swap: the privacy program changed"
+        run: |
+          open=$(gh issue list --state open --limit 200 --json number,title |
+            jq -r --arg title "$TITLE" '[.[] | select(.title == $title)][0].number // empty')
+          if [ "$CHANGED" = 1 ] && [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body-file result.md
+          elif [ "$CHANGED" = 0 ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "$(cat result.md)"
+          fi
