@@ -66,8 +66,8 @@ class Reply:
         self.raw = raw
 
 
-def drive(handler_class, path, headers, body=b"", content_length=True):
-    """Runs do_POST of a BaseHTTPRequestHandler without a socket and returns the parsed reply.
+def drive(handler_class, path, headers, body=b"", content_length=True, method="POST"):
+    """Runs one request through a BaseHTTPRequestHandler without a socket and returns the parsed reply.
 
     `content_length` True sets the header from the body. Pass a string to send that value, or
     None to send none.
@@ -79,15 +79,15 @@ def drive(handler_class, path, headers, body=b"", content_length=True):
         lines.append("Content-Length: %s" % content_length)
     request = handler_class.__new__(handler_class)
     request.path = path
-    request.command = "POST"
+    request.command = method
     request.request_version = "HTTP/1.1"
-    request.requestline = "POST %s HTTP/1.1" % path
+    request.requestline = "%s %s HTTP/1.1" % (method, path)
     request.client_address = ("127.0.0.1", 0)
     request.headers = http.client.parse_headers(io.BytesIO(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1")))
     request.rfile = io.BytesIO(body)
     request.wfile = io.BytesIO()
     request.log_message = lambda *args: None
-    request.do_POST()
+    getattr(request, "do_" + method)()
     return Reply(request.wfile.getvalue())
 
 

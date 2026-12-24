@@ -14,7 +14,7 @@ export const origin=process.env.OPAL_ORIGIN||'https://opal-desk-preview.vercel.a
 const python=process.env.OPAL_PYTHON||'python3';
 const walletFile=process.env.OPAL_TEST_SIGNER||new URL('./devnet-v2-wallet.py',import.meta.url).pathname;
 const signer=(name,action,input)=>execFileSync(python,[walletFile,name,action],{input}).toString().trim();
-// OPAL_SERVE=desk.html,room.js,room.css,devnet-room.mjs takes these files from this checkout's public/
+// OPAL_SERVE=desk.html,room.js,wallet.js,room.css,devnet-room.mjs takes these files from this checkout's public/
 // folder instead of the deployment, to run a page that is not released yet.
 const unreleased=Object.fromEntries((process.env.OPAL_SERVE||'').split(',').filter(Boolean).map(file=>[file,new URL('../public/'+file,import.meta.url).pathname]));
 export const openBrowser=()=>chromium.launch({channel:'chrome',headless:true});
@@ -37,6 +37,8 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms=proce
  for(const [file,path] of Object.entries(serve))
   await context.route(url=>url.origin===origin&&url.pathname==='/'+file,route=>route.fulfill({
    contentType:file.endsWith('html')?'text/html':file.endsWith('css')?'text/css':'text/javascript',body:readFileSync(path)}));
+ // An unreleased page also gets the time from /api/network, as api/network.py in this checkout names it.
+ if(Object.keys(serve).length)await context.route(origin+'/api/network',route=>route.fulfill({contentType:'text/javascript',body:'window.OPAL_NETWORK="devnet";\nwindow.OPAL_SKEW='+Date.now()+'-Date.now();\n'}));
  if(localRooms)await context.route(url=>url.origin===origin&&url.pathname==='/api/rooms',async route=>{
   const request=route.request(),body=request.postData()||'',search=new URL(request.url()).search;
   const local=()=>new Promise((resolve,reject)=>{

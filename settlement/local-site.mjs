@@ -39,7 +39,7 @@ export async function serveSite({ port = 0, rooms = 'http://127.0.0.1:8787', fil
     for (const rule of rules) if (rule.path.test(path)) for (const { key, value } of rule.headers) outgoing.setHeader(key, value);
     if (path === '/api/rooms') return passOn(incoming, outgoing, rooms);
     const send = (status, type, body) => { outgoing.writeHead(status, { 'content-type': type }); outgoing.end(body); };
-    if (path === '/api/network') return send(200, TYPES['.js'], 'window.OPAL_NETWORK="devnet";\n');
+    if (path === '/api/network') return send(200, TYPES['.js'], 'window.OPAL_NETWORK="devnet";\nwindow.OPAL_SKEW=' + Date.now() + '-Date.now();\n');
     if (Object.hasOwn(files, path)) return send(200, TYPES[extname(path)], files[path]);
     const file = join(root, 'public', normalize(path === '/' ? '/index.html' : path));
     try { send(200, TYPES[extname(file)] || 'application/octet-stream', await readFile(file)); }

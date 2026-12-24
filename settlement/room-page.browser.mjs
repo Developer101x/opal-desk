@@ -82,7 +82,7 @@ async function person(t, name, { viewport = DESKTOP, sol = 2_000_000_000, tech =
     return route.abort();
   });
   await context.route(site.origin + '/api/rooms', route => route.request().postDataJSON()?.action === 'reference_price'
-    ? route.fulfill({ headers: { date: new Date().toUTCString() }, json: { price: '0.000035', dex: 'test pool', liquidityUsd: 1, at: 1790000000, mint: 'test', source: 'a fixed answer' } }) : route.continue());
+    ? route.fulfill({ json: { price: '0.000035', dex: 'test pool', liquidityUsd: 1, at: 1790000000, mint: 'test', source: 'a fixed answer' } }) : route.continue());
   const page = who.page = await context.newPage();
   page.on('pageerror', error => who.trouble.push('Page error: ' + error.message));
   page.on('console', message => { if (message.type() === 'error') who.trouble.push('Console: ' + message.text()); });
@@ -245,6 +245,21 @@ describe('room page', { concurrency: 3 }, () => {
       const off = await who.page.evaluate(() => window.standIn.ctx.now()) - Date.now();
       assert.ok(Math.abs(off) < 5000, who.name + ': the settlement works with a time that is ' + off / 1000 + ' seconds off');
     }
+  });
+
+  test('when the clock of a device changes while the page is open, signing again works', async t => {
+    const seller = await person(t, 'seller');
+    await seller.page.goto(site.origin + '/desk.html');
+    await connect(seller);
+    await sees(seller, 'holding', 'This wallet holds 5,000 Test-TECH v3 in public.');
+    await seller.page.evaluate(() => { const now = Date.now; Date.now = () => now() - 600_000; });
+    await seller.page.fill('#qty', '10');
+    await seller.page.fill('#askTotal', '0.001');
+    await press(seller, 'createButton');
+    await sees(seller, 'error', 'Signature expired. Sign again.');
+    assert.deepEqual(seller.trouble.splice(0), ['Console: Failed to load resource: the server responded with a status of 403 (Forbidden)']);
+    await press(seller, 'createButton');
+    await sees(seller, 'heading', 'You are selling 10 Test-TECH v3.');
   });
 
   test('swap parts reach the other wallet encrypted, and a reload cannot replace them', async t => {

@@ -78,7 +78,7 @@ const networkRow = () => ['Network',NET.test?'Solana Devnet, test assets only':'
 function link(href, text) { const a = document.createElement('a'); a.href = href; a.textContent = text; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
 function code(text) { const c = document.createElement('code'); c.textContent = text; return c; }
 
-let id,token,rawKey,inviteToken,key,latest,terms,offer,busy=false,skew=0,draft=null,session=null,seenStamp='';
+let id,token,rawKey,inviteToken,key,latest,terms,offer,busy=false,skew=window.OPAL_SKEW||0,draft=null,session=null,seenStamp='';
 let claimGone = false;
 let armed = false; // the buyer took the asked price in this tab and wants setup to follow acceptance
 let wallet = null; // {provider, name, address}
@@ -105,7 +105,8 @@ function refusal(response,result,otherwise){
 }
 const sayClosed=error=>{if(closed)byId('error').textContent=error.message;};
 // The service refuses a signature that is not from right now, and the clock of a device can be
-// minutes off. So whatever is signed here carries the time of the service, which every answer names.
+// minutes off. So whatever is signed here carries the time of the service. /api/network names it
+// before this script runs, and every later answer names it again.
 const serviceNow=()=>Date.now()+skew;
 function setClock(response){
   const told=Date.parse(response.headers.get('Date'));
