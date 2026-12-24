@@ -35,7 +35,13 @@ export async function connectRoom(ctx) {
     next: async () => { const { until, ...next } = stand.next; stand.log.push('check ' + next.draft); return until ? { ...next, secondsLeft: Math.max(0, Math.round((until - Date.now()) / 1000)) } : next; },
     amounts: async () => ({ tech: 0n, sol: 0n, registered: true }), register: step('register'), deposit: step('deposit'),
     prepare: step('prepare', { stage: 'prepare', text: 'Your payment is prepared.' }),
-    authorize: step('authorize', { stage: 'signed', text: 'Signed.' }), settle: step('settle'), withdraw: step('withdraw') };
+    authorize: step('authorize', { stage: 'signed', text: 'Signed.' }), settle: step('settle'), withdraw: step('withdraw'),
+    async cancel() {
+      const over = (await ctx.read()).parts.some(part => part.phase === 'cancel');
+      if (!await ctx.confirm(over ? 'Withdraw?' : 'Cancel?', over ? 'Withdraw now' : 'Cancel and withdraw', over ? undefined : 'Keep the swap')) throw Error('Nothing was cancelled.');
+      await ctx.publish('cancel', 'cancelled');
+      return step('cancel', { stage: 'cancelled', text: 'You cancelled this swap.' })();
+    } };
 }`;
 
 let site, browser;
@@ -132,6 +138,8 @@ const report = (who, { secondsLeft, ...next }) => who.page.evaluate(([next, seco
   window.standIn.next = secondsLeft === undefined ? next : { ...next, until: Date.now() + secondsLeft * 1000 };
 }, [next, secondsLeft]);
 const ran = who => who.page.evaluate(() => window.standIn.ran.join(' '));
+const stages = who => who.page.evaluate(() => Object.fromEntries(['done', 'on'].map(mark =>
+  [mark, Array.from(document.querySelectorAll('#stages [data-' + mark + ']'), stage => stage.textContent)])));
 
 describe('room page', { concurrency: 3 }, () => {
   test('an invited buyer names a total, is declined, and then takes the asking price', async t => {
@@ -247,8 +255,6 @@ describe('room page', { concurrency: 3 }, () => {
 
   test('the settlement panel asks each wallet in turn and ends with the receipt', async t => {
     const { seller, buyer } = await agreed(t, { qty: '1000', ask: '0.035' });
-    const stages = who => who.page.evaluate(() => Object.fromEntries(['done', 'on'].map(mark =>
-      [mark, Array.from(document.querySelectorAll('#stages [data-' + mark + ']'), stage => stage.textContent)])));
     await sees(buyer, 'swapNext', 'Your payment is prepared.');
     assert.equal(await ran(buyer), 'register deposit prepare');
 
@@ -313,5 +319,55 @@ describe('room page', { concurrency: 3 }, () => {
     // Nothing is left to sign: the countdown goes away.
     await report(seller, { stage: 'submitted', step: 'settle', text: 'Submitted.' });
     await seller.page.locator('#signingWindow').waitFor({ state: 'hidden' });
+  });
+
+  test('either side can stop a swap that has not settled, and the other side learns it', async t => {
+    const { seller, buyer } = await agreed(t, { qty: '1000', ask: '0.035' });
+    await sees(seller, 'swapNext', 'Your payment is prepared.');
+    await seller.page.locator('#stop summary').click();
+    await sees(seller, 'cancelSwap', 'Cancel and take my deposit back');
+    await press(seller, 'cancelSwap');
+    await sees(seller, 'depositNo', 'Keep the swap');
+    await press(seller, 'depositNo');
+    await sees(seller, 'error', 'Nothing was cancelled.');
+    await sees(seller, 'outcome', 'Offer accepted.');
+    await press(seller, 'cancelSwap');
+    await sees(seller, 'depositYes', 'Cancel and withdraw');
+    await press(seller, 'depositYes');
+    await sees(seller, 'cancelStatus', 'cancel ran');
+    await sees(seller, 'outcome', 'Swap cancelled.');
+    await sees(seller, 'detail', 'Nothing was exchanged.');
+
+    await report(buyer, { stage: 'cancelled', text: 'The other wallet cancelled this swap.' });
+    await sees(buyer, 'outcome', 'Swap cancelled.');
+    await sees(buyer, 'swapNext', 'The other wallet cancelled this swap.');
+    for (const who of [seller, buyer]) {
+      assert.deepEqual(await stages(who), { done: [], on: [] }, 'no settlement step is current any more');
+      for (const id of ['advance', 'pathBox']) assert.equal(await who.page.locator('#' + id).isVisible(), false, id + ' is gone');
+    }
+    // The other side gets its own deposit back with one click, without searching for the button.
+    await sees(buyer, 'cancelSwap', 'Take my deposit back');
+    await press(buyer, 'cancelSwap');
+    await sees(buyer, 'depositYes', 'Withdraw now');
+    await press(buyer, 'depositYes');
+    await sees(buyer, 'cancelStatus', 'cancel ran');
+    assert.equal(await ran(buyer), 'register deposit prepare cancel');
+
+    // Later, or in another tab: the room says so before anyone connects a wallet to settle.
+    await seller.page.reload();
+    await sees(seller, 'outcome', 'Swap cancelled.');
+    assert.equal(await seller.page.locator('#advance').isVisible(), false, 'nobody is asked to pay into a cancelled swap');
+    await sees(seller, 'cancelSwap', 'Take my deposit back');
+    await press(seller, 'cancelSwap');
+    await press(seller, 'depositYes');
+    await sees(seller, 'cancelStatus', 'cancel ran');
+    assert.equal(await ran(seller), 'cancel');
+  });
+
+  test('a swap that was sent cannot be stopped any more', async t => {
+    const { buyer } = await agreed(t);
+    await buyer.page.locator('#stop').waitFor();
+    await report(buyer, { stage: 'submitted', step: 'settle', text: 'Submitted.' });
+    await buyer.page.locator('#stop').waitFor({ state: 'hidden' });
   });
 });

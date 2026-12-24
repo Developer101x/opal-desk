@@ -348,7 +348,10 @@ function paint(){
   show('facts',true);
   const total=offer&&sol(offer.lamports),unit=offer&&unitLine(offer.lamports,terms.units);
   let outcome,detail,tone='wait';
-  if(latest.accepted){
+  if(cancelled()){
+    outcome='Swap cancelled.';tone='stop';
+    detail='Nothing was exchanged. If you deposited for it, you can take that back below. To trade, open a new room.';
+  }else if(latest.accepted){
     outcome='Offer accepted.';tone='good';
     detail='Agreed: '+total+' in total for '+block+' ('+unit+'). The terms are locked. No payment has moved yet. Next: settle below.';
   }else if(latest.declined){
@@ -388,7 +391,8 @@ function paint(){
   show('settlement',!!latest.accepted);
   if(latest.accepted){
     const pay=sol(offer.lamports).replace(' SOL',' '+NET.sol);
-    byId('delivery').textContent='You send '+(sells?block:pay)+' and receive '+(sells?pay:block)+'.';
+    byId('delivery').textContent=cancelled()?'':'You send '+(sells?block:pay)+' and receive '+(sells?pay:block)+'.';
+    paintStop();
     showReceipt();
   }
   paintWallet();
@@ -488,6 +492,21 @@ const STAGES=['setup','buyer','seller','submitted','finalized'];
 // so whoever sends a total knows what follows before the other side answers.
 const baseTitle=document.title;
 let settleAt=0,pathArgs=null;  // how far settlement got, as far as this tab has read it
+let swapStage='';  // what the connected settlement session says; empty before a wallet is connected
+// One side ended the accepted swap. The session reads that from the room itself. Before a wallet is
+// connected the room service says it, so nobody starts paying into a cancelled swap.
+const cancelled=()=>swapStage?swapStage==='cancelled':!!latest?.cancelled&&settleAt<5;
+function paintStop(){
+  const over=cancelled();
+  show('stop',over||!!session&&!!swapStage&&!['submitted','finalized'].includes(swapStage));
+  byId('stopTitle').textContent=over?'Take my deposit back':'Stop this swap';
+  byId('cancelSwap').textContent=over?'Take my deposit back':'Cancel and take my deposit back';
+  byId('stopHint').textContent=(over?'What you deposited is in your private balance. This':'Ends the swap for both sides. You can do this until you sign the swap, and again if the time to sign passes. It also')
+    +' sends your private balance back to your public wallet, after you confirm the amount. That transfer is visible on-chain.';
+  if(!over)return;
+  byId('stop').open=true;
+  for(const id of ['advance','advanceHint','manual','pathBox'])show(id,false);
+}
 function paintPath(owner,sells,other,verb){
   const namer=owner?'The '+other:'You',decider=owner?'You':'The '+other;
   const at=latest.accepted?Math.max(2,settleAt):latest.fresh?1:0;pathArgs=[owner,sells,other,verb];
@@ -504,13 +523,15 @@ function paintPath(owner,sells,other,verb){
     return li;}));
   byId('pathLead').textContent=settleAt===5?'This room is complete. Nothing is left to do.':latest.accepted?'Where this room stands. Steps 3 to 5 happen under “Settle on '+NET.short+'”.'
     :!owner&&latest.fresh?'Your '+verb+' is sent. This is what follows.':'What happens in this room, in order.';
-  show('pathBox',true);
+  show('pathBox',!cancelled());
 }
 function paintStage(stage){
+  const before=cancelled();swapStage=stage;
   settleAt=stage==='finalized'?5:['buyer','seller','submitted','signed'].includes(stage)?3:2;if(pathArgs)paintPath(...pathArgs);
   const at=STAGES.indexOf(stage==='prepare'?'setup':stage==='signed'?'submitted':stage);
   // Signed by both and not sent yet: the signatures are done, and nothing is shown as submitted.
   byId('stages').querySelectorAll('li').forEach((li,i)=>{li.toggleAttribute('data-done',at>i||stage==='finalized');li.toggleAttribute('data-on',at===i&&!['signed','finalized'].includes(stage));});
+  if(cancelled()!==before)paint();else paintStop();
 }
 const receiptKey=()=>'opal-receipt:'+id;
 function showReceipt(signature){
@@ -559,6 +580,16 @@ byId('withdraw').onclick=async()=>{
   });
   readPublic();readPrivate().then(()=>showReceipt());
 };
+// Before the swap is sent, either side can end it. After that each side takes its own deposit back here.
+byId('cancelSwap').onclick=async()=>{
+  const note=byId('cancelStatus');
+  await perform(async()=>{
+    if(!session)await bind();
+    note.textContent='Reading your private balance. You confirm the amount on this page first.';
+    try{note.textContent=await session.cancel();}catch(error){note.textContent='';throw error;}
+  });
+  guide?.after();
+};
 async function bind() {
   const status = byId('boundWallet');
   status.textContent = '';
@@ -579,8 +610,8 @@ async function bind() {
   const stored=async phase=>(await exchange('swap_read')).parts.find(p=>p.role===role&&p.phase===phase)?.payload;
   // The session gets the exact agreed amounts: the quantity and the accepted total in lamports.
   session=await module.connectRoom({roomId:id,roomCredential:token,progress:msg=>{byId('swapStatus').textContent=msg;},provider,role,ownerSells:terms.side==='Sell',network:NET.name,decimals:A.ASSETS.TECH.decimals,mint:mintOf(coin),symbol:nameOf(coin),quantity:A.format(terms.units,'TECH'),payment:A.format(offer.lamports,'SOL'),wallets:()=>Array.from(standardWallets),// Asked in the page, not with a browser dialog: a dialog blocks the wallet and cannot be read by assistive tools reliably.
-    confirm:(text,label)=>new Promise(resolve=>{
-      const yes=byId('depositYes'),no=byId('depositNo');yes.textContent=label||'Deposit now';
+    confirm:(text,label,keep)=>new Promise(resolve=>{
+      const yes=byId('depositYes'),no=byId('depositNo');yes.textContent=label||'Deposit now';no.textContent=keep||'Cancel';
       const done=answer=>{show('depositConfirm',false);yes.onclick=no.onclick=null;resolve(answer);};
       byId('depositConfirmText').textContent=text;show('depositConfirm',true);
       yes.onclick=()=>done(true);no.onclick=()=>done(false);yes.focus();
@@ -627,7 +658,7 @@ async function bind() {
       // The privacy indexer can lag a few seconds behind the final swap, so the balance is read again.
       for(const wait of [0,8000,20000,40000])setTimeout(()=>{if(session)readPrivate().then(()=>showReceipt());},wait);}}
     byId('steps').dataset.shown=1+Number(byId('steps').dataset.shown||0);
-    if(done)watching=false;
+    if(done||stage==='cancelled')watching=false;
     else if(guided&&!own)auto(now);
   }
   // A signed draft settles within a fixed number of blocks. The session says how many seconds that
@@ -650,7 +681,7 @@ async function bind() {
   function paintAdvance({step,done,stage}){
     const label=done?'':step==='setup'?'Set up my payment':step==='authorize'?(session.isSeller?'Sign and submit shared swap':'Sign shared swap')
       :step==='settle'?(stage==='signed'?'Submit the swap':'Show my private balance'):'';
-    const button=byId('advance');show('advance',!done&&stage!=='rejected');button.disabled=!label;button.textContent=label||'Waiting for the other wallet';
+    const button=byId('advance');show('advance',!done&&!['rejected','cancelled'].includes(stage));button.disabled=!label;button.textContent=label||'Waiting for the other wallet';
   }
   // Runs what is open now. Wallet approvals still appear one by one in the wallet. `known` is the
   // state of a check that was just made, so a signature with a deadline does not wait for a second one.
@@ -711,7 +742,7 @@ async function bind() {
   const check=()=>{if(!watching||busy||checking||Date.now()-checked<2500)return;checking=true;checked=Date.now();showNext().catch(()=>{}).finally(()=>{checking=false;});};
   let ticker=null;try{ticker=new Worker('/tick.js');ticker.onmessage=check;ticker.onerror=()=>{ticker=null;};}catch{}
   const watch=setInterval(check,5000);
-  const clear=()=>{clearInterval(watch);clearInterval(countdown);ticker?.terminate();document.title=baseTitle;session.disconnect();session=null;guide=null;status.textContent='';show('steps',false);byId('bindWallet').disabled=false;for(const name of steps)byId(name).disabled=true;byId('advance').disabled=false;byId('advance').textContent='Connect and set up my payment';};
+  const clear=()=>{clearInterval(watch);clearInterval(countdown);ticker?.terminate();document.title=baseTitle;session.disconnect();session=null;swapStage='';guide=null;status.textContent='';show('steps',false);byId('bindWallet').disabled=false;for(const name of steps)byId(name).disabled=true;byId('advance').disabled=false;byId('advance').textContent='Connect and set up my payment';};
   // Wallets also emit these events while they show a prompt. The session ends only when the
   // wallet really left or switched to another account.
   const bound=pub.toString();

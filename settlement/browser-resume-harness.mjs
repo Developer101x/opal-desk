@@ -37,6 +37,8 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms=proce
   });
   if(search==='?flow=swap'){const result=await local();return route.fulfill({status:result.status,contentType:'application/json',body:result.body});}
   const response=await route.fetch(),{action}=JSON.parse(body);
+  // Whether the swap was cancelled is known where the swap parts are.
+  if(response.ok()&&action==='read')return route.fulfill({response,json:{...await response.json(),cancelled:JSON.parse((await local()).body).cancelled}});
   if(response.ok()&&['create','quote','accept'].includes(action)){
    const result=await local();if(result.status!==200)console.log('Local room API disagreed on',action,result.status,result.body);
   }
@@ -51,6 +53,7 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms=proce
   const tx=getTransactionDecoder().decode(Uint8Array.from(payload));
   if(!Object.hasOwn(tx.signatures,address))throw Error('Unexpected signer');
   const swap=Object.keys(tx.signatures).length===2,at=Date.now();
+  if(swap&&stats.declineSwap)throw Error('User rejected the request.');
   stats[swap?'swapSignatures':'ownSignatures']++;
   const sig=Buffer.from(signer(name,'sign',Buffer.from(tx.messageBytes)),'base64');
   done(at,swap?'wallet signs the swap':'wallet signs its own transaction');
@@ -74,7 +77,7 @@ export async function openWallet(browser,name,{serve=unreleased,localRooms=proce
  // A deposit prompt is only accepted when the scenario asks for one.
  page.on('dialog',async d=>{stats.dialogs.push(d.message());await (stats.allowDeposit&&d.message().startsWith('Deposit ')?d.accept():d.dismiss());});
  // The page now asks in its own panel. Same rule: accepted only when the scenario asks for one.
- await page.exposeFunction('opalDepositPrompt',async message=>{stats.dialogs.push(message);await stats.onPrompt?.(message);return !!(stats.allowDeposit&&message.startsWith('Deposit ')||stats.allowWithdraw&&message.startsWith('Withdraw '));});
+ await page.exposeFunction('opalDepositPrompt',async message=>{stats.dialogs.push(message);await stats.onPrompt?.(message);return !!(stats.allowDeposit&&message.startsWith('Deposit ')||stats.allowWithdraw&&message.startsWith('Withdraw ')||stats.allowCancel&&message.startsWith('Cancel this swap'));});
  // The single steps this test presses sit in a closed section below the guided button.
  await page.addInitScript(()=>{let asked='';setInterval(async()=>{
    const manual=document.getElementById('manual');if(manual&&!manual.open&&!window.opalKeepManualClosed)manual.open=true;

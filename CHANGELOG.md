@@ -10,6 +10,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 - CI now checks that `.env.example` and the variable table in the development guide list exactly the environment variables the room service reads, and that the example file holds no key and never sets a mainnet release.
 - CI now checks that every page carries a strict Content-Security-Policy with no inline code, and that the security headers stay in place on every route.
 - A site check in CI: every local link, image, sitemap entry and manifest icon must exist, and `security.txt` must not be within 30 days of expiry.
+- Either side can stop a swap that has not been signed: “Cancel and take my deposit back” ends it for both and withdraws the deposit to the public wallet. The other side sees it and gets the same button for its own deposit.
 - A countdown shows both traders how long a signed swap can still settle. Its pace is measured from Solana's blocks.
 - A browser test takes two wallets through the room page, from the invitation to the receipt, on a desktop and a phone screen. It also checks that the service never receives the key, the price or the size of a private room. CI runs it on every change.
 - `settlement/local-site.mjs` serves the page and the room service on one local address, with the security headers of the deployment.

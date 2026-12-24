@@ -212,8 +212,8 @@ def verified_wallet(data, host, payload):
 
 
 # Kill switch. While paused, the service opens no rooms, takes no offers, quotes or acceptances and
-# stores no new swap parts. Reading a room, declining, chain lookups and the relay keep working, so a
-# wallet can still see its room and withdraw after a finalized swap. Flipped without a redeploy by a
+# stores no new swap parts. Reading a room, declining, cancelling a swap, chain lookups and the relay
+# keep working, so a wallet can still see its room and withdraw. Flipped without a redeploy by a
 # row in opal_service_flags (docs/mainnet/RUNBOOK.md) or by OPAL_PAUSE=1 in the deployment.
 PAUSED_MESSAGE = ("Opal Desk is paused by its operator. New rooms, offers, quotes and swap signatures are on hold. "
                   "Nothing moved. Your private balance stays with your wallet.")
@@ -381,9 +381,13 @@ def run(db, data, auth, host):
         if action == "swap_publish":
             # "signature/N" is a re-signed swap draft after an expired blockhash. Rounds open in
             # order. The payments ("leg") stay fixed for the room, so only one round can settle.
-            phase = field(data, "phase", r"leg|receipt|signature(?:/(?:[1-9]|1[0-9]))?")
+            # "cancel" ends the swap for both sides, so each wallet can take its deposit back.
+            phase = field(data, "phase", r"leg|receipt|cancel|signature(?:/(?:[1-9]|1[0-9]))?")
             payload = field(data, "payload", r"[A-Za-z0-9_-]{40,64000}")
-            refuse_if_paused(db)
+            if phase != "cancel":
+                refuse_if_paused(db)  # A cancellation still goes through: like a decline, it stops a deal.
+                if swap_cancelled(db, room):
+                    raise Problem(409, "This swap was cancelled. Nothing was exchanged. Open a new room to trade.")
             if "/" in phase:
                 earlier = int(phase[10:]) - 1
                 if not db.execute("SELECT 1 FROM opal_swap_parts WHERE room=%s AND phase=%s",
@@ -425,10 +429,17 @@ def run(db, data, auth, host):
     return {"ownWallet": (signers["creator" if owner else "trader"] if signers and row["accepted"] else None),
             "terms":row["terms"], "quote":row["quote"], "accepted":row["accepted"],
             "fresh":bool(row["fresh"]) and not declined, "declined":declined, "revision":row["revision"],
-            "seated":bool(signers and signers["trader"]), "now":row["now"].isoformat(),
+            "seated":bool(signers and signers["trader"]), "cancelled":bool(row["accepted"]) and swap_cancelled(db, room),
+            "now":row["now"].isoformat(),
             "role":"owner" if owner else "guest", "paused":paused(db),
             "deadline":row["deadline"].isoformat() if row["deadline"] else None,
             "expires":row["expires"].isoformat()}
+
+
+def swap_cancelled(db, room):
+    """Whether one side ended the accepted swap. The parts table exists once a room reached settlement."""
+    return bool(db.execute("SELECT to_regclass('opal_swap_parts') AS name").fetchone()["name"]
+        and db.execute("SELECT 1 FROM opal_swap_parts WHERE room=%s AND phase='cancel'", (room,)).fetchone())
 
 
 MIGRATED = False

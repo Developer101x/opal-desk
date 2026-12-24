@@ -118,6 +118,24 @@ def public_quantities_are_checked_exactly():
     assert listed("1000") == 200 and listed("0.000001") == 200
     assert listed("0") == 400 and listed("0.000000") == 400 and listed("0.0000001") == 400 and listed("1,000") == 400 and listed("1e3") == 400
 
+@case
+def a_cancelled_swap_takes_no_more_parts_from_either_side():
+    r = room(); q, _ = quote(r)
+    assert call("swap_publish", r.id, r.owner_token, phase="cancel", payload=blob())[0] == 409, "there is no swap before acceptance"
+    assert decide(r, "accept", q, 1)[0] == 200
+    assert call("swap_publish", r.id, r.owner_token, phase="leg", payload=blob())[0] == 200
+    assert call("read", r.id, r.guest_token)[1]["cancelled"] is False
+    mark = blob(); assert call("swap_publish", r.id, r.guest_token, phase="cancel", payload=mark)[0] == 200
+    for token in (r.owner_token, r.guest_token):
+        for phase in ("leg", "signature"):
+            status, body = call("swap_publish", r.id, token, phase=phase, payload=blob())
+            assert status == 409 and body["error"].startswith("This swap was cancelled."), (phase, status, body)
+        parts = {(p["role"], p["phase"], p["payload"] == mark) for p in call("swap_read", r.id, token)[1]["parts"]}
+        assert parts == {("owner", "leg", False), ("guest", "cancel", True)}, "both sides read the cancellation"
+        assert call("read", r.id, token)[1]["cancelled"] is True, "also before they connect a wallet"
+    assert call("swap_publish", r.id, r.guest_token, phase="cancel", payload=mark)[0] == 200, "a retry is harmless"
+    assert call("swap_publish", r.id, r.owner_token, phase="cancel", payload=blob())[0] == 200, "the other side can cancel as well"
+
 def set_pause(on):
     with psycopg.connect(os.environ["DATABASE_URL"]) as db:
         db.execute("""INSERT INTO opal_service_flags(name,enabled,note) VALUES('pause',%s,'rooms_api_test')
@@ -131,6 +149,7 @@ def until(check, seconds=20):
 @case
 def the_kill_switch_stops_new_trading_but_rooms_stay_readable():
     accepted = room(); q, _ = quote(accepted); assert decide(accepted, "accept", q, 1)[0] == 200
+    leaving = room(); q3, _ = quote(leaving); assert decide(leaving, "accept", q3, 1)[0] == 200
     pending = room(); q2, _ = quote(pending)
     asking = room()
     try:
@@ -148,6 +167,7 @@ def the_kill_switch_stops_new_trading_but_rooms_stay_readable():
         status, parts = call("swap_read", accepted.id, accepted.owner_token); assert status == 200 and parts["parts"] == []
         state = read(accepted, accepted.guest_token); assert state["accepted"] and state["paused"] is True, "rooms stay readable"
         assert decide(pending, "decline", q2, 1)[0] == 200, "a seller can still decline"
+        assert call("swap_publish", leaving.id, leaving.owner_token, phase="cancel", payload=blob())[0] == 200, "a wallet can still cancel and take its deposit back"
     finally:
         set_pause(False)
     until(lambda: call("offers", "0" * 32)[1].get("paused") is None)

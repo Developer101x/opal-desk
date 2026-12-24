@@ -89,7 +89,7 @@ export async function connectRoom(ctx){
    keys=LocalKeys.fromKeys({address:ShieldedAddress.fromPublicKeys(ShieldedPublicKey.fromEd25519(publicKey),nullifier.publicKey(),viewing.publicKey()),viewingKeys:[viewing],nullifierKey:nullifier},client.proofService);
    viewingSecret.fill(0);nullifierSecret.fill(0);
  }
- const wallet=new Wallet({identity:keys.address()});
+ let wallet=new Wallet({identity:keys.address()});
  const parties={};
  async function identity(a){
    const registered=await resolveRegisteredAddress({rpc:client,owner:a});
@@ -180,22 +180,28 @@ export async function connectRoom(ctx){
  }
  const asset=isSeller?mint:SOL_MINT,target=isSeller?qty:sol;
  const symbol=isSeller?token:net.solSymbol,precision=isSeller?places:9;
- const shown=amount=>{const digits=amount.toString().padStart(precision+1,'0');return (digits.slice(0,-precision)+'.'+digits.slice(-precision)).replace(/\.?0+$/,'');};
+ const shown=(amount,places=precision)=>{const digits=amount.toString().padStart(places+1,'0');return (digits.slice(0,-places)+'.'+digits.slice(-places)).replace(/\.?0+$/,'');};
+ // This wallet's private balance of one asset, as of the last sync.
+ const held=mint=>getPrivateTokenBalances(wallet).find(x=>x.mint===mint)?.amount||0n;
+ const cancelled=state=>state.parts.some(x=>x.phase==='cancel');
+ const cancelledText='This swap was cancelled. Nothing was exchanged. Open a new room to trade.';
  async function deposit(){
    if(pendingOwn.has('Deposit'))return confirmOwn('Deposit');
    insist(await identity(me),'Register your private wallet first.');
    // Wait for the privacy indexer to include a deposit this browser already confirmed.
    await balance(recall('DepositSlot')?.slot);
-   const held=getPrivateTokenBalances(wallet).find(x=>x.mint===asset)?.amount||0n;
-   if(held>=target)return 'Private balance covers this quote.';
-   await restore();
+   const own=held(asset);
+   if(own>=target)return 'Private balance covers this quote.';
+   insist(!cancelled(await restore()),cancelledText);
    insist(!local,'Your payment for this room is already prepared. No further deposit is needed.');
-   const amount=target-held,decimal=amount.toString().padStart(precision+1,'0');
+   const amount=target-own,decimal=amount.toString().padStart(precision+1,'0');
    const display=decimal.slice(0,-precision)+'.'+decimal.slice(-precision);
    insist(await (ctx.confirm||(text=>window.confirm(text)))('Deposit '+display+' '+symbol+' from '+me+' into your own private '+net.short+' balance? The deposit is visible on-chain. Network fees apply.','Deposit now'),'Deposit cancelled. Nothing was sent.');
    const tx=await buildDepositTransaction({client,feePayer:me,recipient:keys.address(),asset,amount,tree:client.tree});
    return submitOwn(tx,'Deposit');
  }
+ const confirmed=async(text,yes,no)=>insist(await (ctx.confirm||(text=>window.confirm(text)))(text,yes,no),no?'Nothing was cancelled. The swap stays open.':'Withdrawal cancelled. Nothing was sent.');
+ const visible='The withdrawal is visible on-chain: anyone can see that this wallet received this amount from the private pool. Network fees apply.';
  // Moves what this wallet received in the swap from its private balance to its public wallet.
  // Only after this room's swap is final, so a prepared payment is never spent by a withdrawal.
  async function withdraw(){
@@ -203,10 +209,34 @@ export async function connectRoom(ctx){
    insist((await next()).done,'Withdraw after this room’s swap is final.');
    await balance();
    const out=isSeller?SOL_MINT:mint,name=isSeller?net.solSymbol:token,outPlaces=isSeller?9:places;
-   const amount=getPrivateTokenBalances(wallet).find(x=>x.mint===out)?.amount||0n;
+   const amount=held(out);
    insist(amount>0n,'Your private '+name+' balance is empty. Nothing to withdraw.');
-   const digits=amount.toString().padStart(outPlaces+1,'0'),display=(digits.slice(0,-outPlaces)+'.'+digits.slice(-outPlaces)).replace(/\.?0+$/,'');
-   insist(await (ctx.confirm||(text=>window.confirm(text)))('Withdraw '+display+' '+name+' from your private balance to your public wallet '+me+'? The withdrawal is visible on-chain: anyone can see that this wallet received this amount from the private pool. Network fees apply.','Withdraw now'),'Withdrawal cancelled. Nothing was sent.');
+   await confirmed('Withdraw '+shown(amount,outPlaces)+' '+name+' from your private balance to your public wallet '+me+'? '+visible,'Withdraw now');
+   return takeOut(out,amount);
+ }
+ // Ends this room's swap for both sides, and takes the private balance this wallet would have paid
+ // from back to its public wallet. The room is told first: from then on the service stores no
+ // payment or signature and neither page signs, so the withdrawal never competes with the swap.
+ // While a draft with this wallet's signature can still settle, there are only a few seconds to wait.
+ async function cancel(){
+   if(pendingOwn.has('Withdrawal'))return confirmOwn('Withdrawal');
+   if(pendingOwn.has('Deposit'))await confirmOwn('Deposit');
+   const state=await read(),seen=await review(state),over=cancelled(state);
+   insist(!seen.landed||seen.landed.status.err,'This room’s swap is already on '+net.short+' and can no longer be cancelled.');
+   insist(!committed(seen),'You signed this swap and it can still settle. Wait until the time to sign has passed, then cancel.');
+   // The SDK holds the funds of a payment it just proved back for two minutes. This payment will
+   // not be sent, so the balance is read into a new wallet state that does not hold them.
+   wallet=new Wallet({identity:keys.address()});
+   await balance(recall('DepositSlot')?.slot);
+   const amount=held(asset),back='your whole private balance of '+shown(amount)+' '+symbol+' to your public wallet '+me;
+   if(over){
+     insist(amount,'Your private '+symbol+' balance is empty. Nothing to withdraw.');
+     await confirmed('Withdraw '+back+'? '+visible,'Withdraw now');
+   }else await confirmed('Cancel this swap'+(amount?' and withdraw '+back:'')+'? It ends for both sides and cannot be resumed in this room. '+(amount?visible:'Your private '+symbol+' balance is empty, so there is nothing to withdraw.'),amount?'Cancel and withdraw':'Cancel the swap','Keep the swap');
+   await publish('cancel','cancelled');
+   return amount?takeOut(asset,amount):'Swap cancelled. There was no private '+symbol+' to withdraw.';
+ }
+ async function takeOut(out,amount){
    await client.attestProver();
    const tx=await buildWithdrawalTransaction({client,wallet,keys,feePayer:me,recipient:me,asset:out,amount,approve({intent}){
      insist(intent.kind==='withdrawal'&&intent.asset===out&&intent.amount===amount&&intent.recipient===me,'Withdrawal changed');return approveIntent(intent);
@@ -242,7 +272,7 @@ export async function connectRoom(ctx){
  async function prepare(){
    insist(await identity(me),'Register your private wallet first.');
    insist(await identity(other),'Waiting for the other wallet to register on '+net.short+'.');
-   await restore();
+   insist(!cancelled(await restore()),cancelledText);
    if(local){local=await publish('leg',local);return prepared;}
    await balance(recall('DepositSlot')?.slot);
    const available=getPrivateTokenBalances(wallet).find(x=>x.mint===(isSeller?mint:SOL_MINT))?.amount||0n;
@@ -335,6 +365,8 @@ export async function connectRoom(ctx){
    }
    return {current,dead:true};
  }
+ // Whether this wallet's signature is on a draft that can still settle.
+ const committed=({current,dead})=>!!current&&!dead&&(!isSeller||!!current.seller);
  const unsigned=tx=>Uint8Array.from(getTransactionEncoder().encode(tx));
  // A stored signature is reused only for exactly the transaction it was made for.
  const matches=(baseline,partial,address,slot)=>verifySettlementSignature({compiledTransaction:baseline,partial,key:key(address),slot})
@@ -342,6 +374,7 @@ export async function connectRoom(ctx){
  let unsent;
  async function authorize(){
    const {state,landed,current,dead}=await checked();
+   insist(!cancelled(state),cancelledText);
    insist(local&&part(state,peerRole,'leg'),'Both wallets must prepare their payments first');
    insist(!landed,'This room’s swap is already on '+net.short+'. Confirm settlement instead.');
    const open=current&&!dead,mine=open&&(isSeller?current.seller:current.buyer);
@@ -374,6 +407,7 @@ export async function connectRoom(ctx){
  }
  async function settle(){
    const {state,landed,current,dead,now}=await checked(),draft=landed||current;
+   insist(landed||!cancelled(state),cancelledText);
    insist(draft,isSeller?'The SOL buyer has not signed the swap yet.':'Sign the shared swap first.');
    insist(!dead,isSeller?expiredSeller:expiredBuyer);
    insist(draft.seller,isSeller?'Sign the shared swap first.':'Waiting for the token seller to sign the swap.');
@@ -399,12 +433,14 @@ export async function connectRoom(ctx){
  // The next valid step for this wallet, derived from the room and Devnet rather than from this tab.
  // `step` names the one action that is open, or 'setup' before this wallet has prepared its payment.
  async function next(){
-   const state=await restore(),{landed,current,dead,now}=await review(state);
+   const state=await restore(),seen=await review(state);
+   const {landed,current,dead,now}=seen;
    if(landed?.status.err)return {stage:'rejected',signature:landed.id,text:net.short+' rejected this room’s swap. Nothing was exchanged. Open a new room to trade.'};
    if(landed){
      const final=landed.status.confirmationStatus==='finalized';
      return {step:'settle',done:final,stage:final?'finalized':'submitted',signature:landed.id,text:'This room’s swap is '+(final?'finalized':'submitted')+' on '+net.short+'. Confirm to verify it and show your private balance.'};
    }
+   if(cancelled(state)&&!committed(seen))return {stage:'cancelled',text:(part(state,role,'cancel')?'You cancelled this swap.':'The other wallet cancelled this swap.')+' Nothing was exchanged. A deposit stays in your private balance until you take it back or use it in another room.'};
    if(dead)return isSeller?{stage:'buyer',text:expiredSeller}:{stage:'buyer',step:'authorize',text:expiredBuyer+' In it '+exchange};
    if(current){
      // Which draft is open and how long it can still settle. The page counts down between two checks.
@@ -418,5 +454,5 @@ export async function connectRoom(ctx){
    if(local)return {stage:'prepare',text:'Your payment is prepared. Waiting for the other wallet to prepare.'};
    return {stage:'setup',step:'setup',text:pendingOwn.has('Deposit')?'A deposit from this browser is still pending. Select “Set up my payment” to check it. Nothing is deposited twice.':''};
  }
- return {register,deposit,prepare,authorize,settle,withdraw,balance,amounts,next,isSeller,address:me,disconnect:()=>keys.destroy()};
+ return {register,deposit,prepare,authorize,settle,withdraw,cancel,balance,amounts,next,isSeller,address:me,disconnect:()=>keys.destroy()};
 }
