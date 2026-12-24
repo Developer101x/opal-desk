@@ -47,6 +47,13 @@ def expire(r):
 done = []
 def case(fn): fn(); done.append(fn.__name__); print("ok", fn.__name__.replace("_", " "))
 
+# Runs first: on a new database, as in CI, this is the very first request the service gets.
+@case
+def a_refused_first_request_leaves_a_new_database_usable():
+    assert call("read", "z" * 22, "0" * 64)[0] == 400
+    r = room(); status, body = call("read", r.id, r.guest_token)
+    assert status == 200, body
+
 @case
 def reading_an_invitation_does_not_take_the_seat():
     r = room(); first = read(r, r.guest_token)

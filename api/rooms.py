@@ -445,6 +445,7 @@ def migrate(db):
         db.execute("SELECT pg_advisory_xact_lock(724021)")
         db.execute("ALTER TABLE opal_rooms ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0")
         db.execute("ALTER TABLE opal_rooms ADD COLUMN IF NOT EXISTS declined integer")
+        db.commit()  # Saved on its own: a request that is refused further down rolls back.
     MIGRATED = True
 
 
