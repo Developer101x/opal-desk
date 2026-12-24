@@ -283,7 +283,7 @@ describe('room page', { concurrency: 3 }, () => {
     await visitor.page.goto(site.origin + '/desk.html#' + 'a'.repeat(32) + '.' + 'b'.repeat(64));
     await sees(visitor, 'error', 'This link is incomplete.');
     await visitor.page.goto(site.origin + '/desk.html?closed#' + ['a'.repeat(32), 'b'.repeat(64), 'A'.repeat(43)].join('.'));
-    await sees(visitor, 'error', 'This room is closed or the link is not valid any more.');
+    await sees(visitor, 'error', 'Rooms close 24 hours after they are opened. What you paid in or received stays in your private balance.');
     assert.deepEqual(visitor.trouble.splice(0), ['Console: Failed to load resource: the server responded with a status of 403 (Forbidden)']);
   });
 
@@ -315,6 +315,7 @@ describe('room page', { concurrency: 3 }, () => {
     await sees(buyer, 'receiptMine', 'You received 1,000 Test-TECH v3 in your private balance and sent 0.035 SOL.');
     for (const who of [seller, buyer])
       assert.equal(await who.page.locator('#receiptRows a').getAttribute('href'), 'https://solscan.io/tx/' + signature + '?cluster=devnet');
+    await sees(buyer, 'receiptNote', 'Withdraw before this room closes on ');
     // The receipt is still there after a reload, before any wallet is connected to settlement again.
     await buyer.page.reload();
     await sees(buyer, 'receiptMine', 'You received 1,000 Test-TECH v3');

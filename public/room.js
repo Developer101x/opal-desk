@@ -484,7 +484,7 @@ if(location.hash){
   perform(async()=>{
     if(!/^[a-f0-9]{32}$/.test(id||'')||!/^[a-f0-9]{64}$/.test(token||'')||!rawKey)throw Error('This link is incomplete. Ask for the invitation again and open the whole link, including everything after the # sign.');
     try{key=await keyFor(rawKey);await refresh();}
-    catch(e){if(e.status===403)throw Error('This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened. No funds moved.');throw e;}
+    catch(e){if(e.status===403)throw Error('This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened. What you paid in or received stays in your private balance.');throw e;}
   });
   setInterval(()=>{if(!document.hidden&&latest&&!latest.accepted&&key&&!busy)refresh().catch(()=>{});},3000);
   setInterval(()=>{if(latest)tick();},1000);
@@ -548,7 +548,7 @@ function showReceipt(signature){
   const mine=sells?held.privateSol:held.privateTech;
   rows('receiptRows',[['Swap signature',link('https://solscan.io/tx/'+signature+NET.cluster,signature),'The same signature for both sides. Opens Solscan on '+NET.short+'.'],
     ['Your private balance',mine===null?'Not checked yet':(sells?sol(held.privateSol):tech(held.privateTech)),mine===null?'Connect your settlement wallet to read it. Only you can see it.':'Visible only to you.']]);
-  byId('receiptNote').textContent='This swap is final. If your private balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again.';
+  byId('receiptNote').textContent='This swap is final. If your private balance still shows the old amount, the privacy indexer is catching up. Do not pay or deposit again. Withdraw before this room closes on '+new Date(latest.expires).toLocaleString()+'. After that you need another accepted room to withdraw.';
   show('receipt',true);show('advance',false);show('advanceHint',false);paintStage('finalized');
 }
 byId('networkCheck').onclick = () => perform(async () => {
