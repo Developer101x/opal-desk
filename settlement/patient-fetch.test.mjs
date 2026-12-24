@@ -7,7 +7,7 @@ import { patientFetch } from './patient-fetch.mjs';
 // `answer(at, call)` says what the endpoint returns at that time: a status, or an Error to throw.
 function endpoint(answer) {
   let time = 0; const calls = [], timers = [];
-  const ask = patientFetch({ network: 'Devnet', now: () => time,
+  const ask = patientFetch({ message: 'It does not answer.', now: () => time,
     fetch: async request => { const said = answer(time, calls.push([time, request.name]));
       if (said instanceof Error) throw said;
       return { status: said }; },
@@ -75,9 +75,9 @@ test('a lost connection is tried again too', async () => {
   assert.equal(calls.length, 3);
 });
 
-test('when the endpoint does not answer for half a minute, the person reads why in plain words', async () => {
+test('when the endpoint does not answer for half a minute, the person reads the message for it', async () => {
   const { ask, run, request, time } = endpoint(() => 429);
-  assert.deepEqual(await run(ask(request())), ['Solana Devnet does not answer right now. It limits how often one internet connection may ask. Try again in a few seconds, nothing is sent twice.']);
+  assert.deepEqual(await run(ask(request())), ['It does not answer.']);
   assert.ok(time() <= 30_000, 'gave up after ' + time() + ' ms');
 });
 

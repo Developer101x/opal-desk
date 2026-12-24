@@ -93,6 +93,10 @@ The reference price comes from a public market feed and is only a guide. The roo
 
 The privacy service follows Solana by some seconds, sometimes by a minute or more. Wait a little and read the balances again, or press the same button again. Do not deposit again.
 
+> The privacy service does not answer right now. Try again in a few seconds, nothing is sent twice.
+
+The page could not reach the privacy service, or it answered with an error. The page asks again by itself for some seconds before it shows this. Check your internet connection and press the same button again.
+
 > A transaction is valid for about 30 seconds after your wallet shows it. Start it again and approve it in that time.
 
 You approved a deposit, a registration or a withdrawal too late, and it was not sent. Press the same button again.

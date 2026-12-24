@@ -3,7 +3,9 @@
 No network and no PostgreSQL: urllib's opener and psycopg.connect are replaced by stand-ins.
 Run with `python3 -I api/_relay_test.py` or collect with pytest.
 """
+import contextlib
 import hashlib
+import io
 import os
 import sys
 import time
@@ -438,11 +440,20 @@ def test_the_count_table_is_created_once_when_it_is_missing():
         assert all("CREATE TABLE" not in sql and "to_regclass" not in sql for sql, _ in again.queries)
 
 
-def test_a_database_failure_while_counting_is_a_refusal():
+def test_a_database_failure_is_a_503_so_the_page_asks_again():
+    # Was a 403, as if the wallet were not allowed. After a 503 the page asks again by itself.
     wallet = Wallet()
-    reply = refused(build(wallet), network=listed(wallet),
-                    seats=Seats(error=RuntimeError("could not connect to db.internal as opal-marker")))
-    assert b"db.internal" not in reply.raw and b"opal-marker" not in reply.raw
+    down = Seats(error=devnet.psycopg.OperationalError("could not connect to db.internal as opal-marker"))
+    with patched(devnet, _budget_table=True):
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            reply, upstream, _ = send(build(wallet), network=listed(wallet), seats=down)
+        assert reply.status == 503 and not upstream.requests
+        assert b"db.internal" not in reply.raw and b"opal-marker" not in reply.raw
+        assert log.getvalue() == "Relay error OperationalError\n"  # The kind only: no address, no name.
+        # The database that answers next may be a new one, without the count table.
+        fresh = Seats(table=False)
+        assert send(build(wallet), network=listed(wallet), seats=fresh)[0].status == 200
+        assert [sql for sql, _ in fresh.queries if sql.startswith("CREATE TABLE IF NOT EXISTS opal_relay_use")]
     refused(build(wallet), network=listed(wallet), env={"HELIUS_DEVNET_API_KEY": KEY})  # No database configured.
 
 

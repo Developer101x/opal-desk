@@ -13,6 +13,8 @@ export function refusal({ label, err, logs = [], refreshed = false, net }) {
   return label + ' would fail on ' + net.short + ', so it was not sent.' + advice + ' ' + net.short + ' says: ' + why + (useful ? ' · ' + useful : '');
 }
 
+export const SILENT = 'The privacy service does not answer right now. Try again in a few seconds, nothing is sent twice.';
+
 // The privacy SDK reports a failed step as a bare code and keeps the reasons inside the error. Solana
 // Kit shortens its messages in a page to a number and a command to look it up. The person sees the
 // message, so it has to say what happened and what to do. An error in plain words stays as it is.
@@ -25,6 +27,7 @@ export function explained(error) {
   for (let at = error; at?.message && said.length < 6; at = at.cause) {
     if (at.message === 'CLIENT_INDEXER_NOT_CAUGHT_UP')
       return Error('The privacy service has not caught up with your last transaction yet. Nothing is lost. Try again in a minute.', { cause: error });
+    if (['CLIENT_REQUEST', 'CLIENT_INDEXER'].includes(at.message) && at.details?.retryable) return Error(SILENT, { cause: error });
     said.push(at.name === 'SolanaError' ? 'Solana error ' + solana(at) : String(at.message).slice(0, 200) + (at.details ? ' ' + JSON.stringify(at.details) : ''));
   }
   return Error('This step did not finish. Try it again, nothing is sent twice. The privacy SDK says: ' + said.join(' · '), { cause: error });
