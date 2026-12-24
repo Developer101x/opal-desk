@@ -19,6 +19,7 @@ const encode=o=>JSON.stringify(o,(_,v)=>typeof v==='bigint'?{int:String(v)}:v in
 const decode=s=>JSON.parse(s,(_,v)=>v && typeof v==='object'&&Object.keys(v).length===1?(typeof v.int==='string'?BigInt(v.int):typeof v.bytes==='string'?bytes(v.bytes):v):v);
 const units=(s,n)=>{const [w,f='']=s.split('.');if(f.length>n)throw Error('Amount exceeds token precision');return BigInt(w+f.padEnd(n,'0'));};
 const insist=(ok,message)=>{if(!ok)throw Error(message);};
+export {takeTestTokens} from './test-tokens.mjs';
 // The settlement session of one wallet in one room. What goes wrong reaches the person in words.
 export const connectRoom=ctx=>openSession(ctx).catch(error=>{throw explained(error);});
 async function openSession(ctx){

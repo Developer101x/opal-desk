@@ -6,6 +6,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Added
 
+- Free test tokens. A wallet that holds none of a coin can take 1,000 of them in the quote room with one signature, and offer them right away. Before, only wallets that had received some from us could sell. The tokens come from a public faucet program on Devnet, so no key of ours is involved.
 - The README, the room guide and the room page say how to start: set the wallet to Devnet and get free Devnet SOL. The room page shows this to a wallet that cannot pay the fees.
 - A troubleshooting guide that explains each message the room shows and what to do. CI checks that every quoted message still exists in the code.
 - CI now checks that `.env.example` and the variable table in the development guide list exactly the environment variables the room service reads, and that the example file holds no key and never sets a mainnet release.

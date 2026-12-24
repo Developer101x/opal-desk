@@ -48,10 +48,16 @@ export async function connectRoom(ctx) {
     } };
 }`;
 
+const standInTokens = `
+export async function takeTestTokens({ wallets, ...asked }) {
+  (window.tokensAsked ??= []).push({ ...asked, units: String(asked.units), wallets: wallets().length });
+  if (window.declineTokens) throw Error('User rejected the request.');
+}`;
+
 let site, browser;
 before(async () => {
   await fetch(rooms).catch(() => { throw Error('Start settlement/local-rooms-api.py with a throwaway DATABASE_URL first (' + rooms + ').'); });
-  site = await serveSite({ rooms, files: { '/devnet-room.mjs': standIn } });
+  site = await serveSite({ rooms, files: { '/devnet-room.mjs': standIn + standInTokens } });
   browser = await chromium.launch({ channel: 'chrome', headless: true });
 });
 after(async () => { await browser?.close(); await site?.close(); });
@@ -61,7 +67,7 @@ after(async () => { await browser?.close(); await site?.close(); });
 async function person(t, name, { viewport = DESKTOP, sol = 2_000_000_000, tech = 5_000_000_000, clock = 0 } = {}) {
   const context = await browser.newContext({ viewport });
   context.setDefaultTimeout(15_000);
-  const who = { name, context, sent: [], asked: [], trouble: [] };
+  const who = { name, context, tech, sent: [], asked: [], trouble: [] };
   t.after(async () => {
     await context.close();
     assert.deepEqual(who.trouble, [], 'nothing went wrong in the browser of the ' + name);
@@ -76,7 +82,7 @@ async function person(t, name, { viewport = DESKTOP, sol = 2_000_000_000, tech =
   });
   await context.route(url => url.origin !== site.origin, async route => {
     const request = route.request(), { method } = request.postDataJSON() || {};
-    const value = { getBalance: sol, getTokenAccountsByOwner: [{ account: { data: { parsed: { info: { mint: TECH, tokenAmount: { amount: String(tech), decimals: 6 } } } } } }] }[method];
+    const value = { getBalance: sol, getTokenAccountsByOwner: [{ account: { data: { parsed: { info: { mint: TECH, tokenAmount: { amount: String(who.tech), decimals: 6 } } } } } }] }[method];
     if (request.url() === 'https://api.devnet.solana.com/' && value !== undefined) return route.fulfill({ json: { jsonrpc: '2.0', id: 1, result: { context: { slot: 1 }, value } } });
     who.trouble.push('Unexpected request to ' + request.url());
     return route.abort();
@@ -316,6 +322,36 @@ describe('room page', { concurrency: 3 }, () => {
     assert.equal(await buyer.page.locator('#faucet a').getAttribute('href'), 'https://faucet.solana.com');
     await buyer.page.fill('#bid', '0.002');
     await sees(buyer, 'funding', 'You are 0.007 SOL short. You can still send the offer and add Devnet SOL before settlement.');
+  });
+
+  test('a wallet without test tokens takes some for free and can offer them', async t => {
+    const visitor = await person(t, 'visitor', { viewport: PHONE, tech: 0 }), { page } = visitor, button = page.locator('#takeTokens');
+    await page.goto(site.origin + '/desk.html');
+    assert.equal(await button.isVisible(), false, 'not before a wallet is connected');
+    await connect(visitor);
+    await sees(visitor, 'holding', 'This wallet holds 0 Test-TECH v3 in public.');
+    assert.equal(await button.textContent(), 'Get 1,000 free Test-TECH v3');
+    await sees(visitor, 'takeNote', 'Your wallet signs one Devnet transaction and pays its network fee, less than 0.001 SOL.');
+    await page.evaluate(() => { window.declineTokens = true; });
+    await button.click();
+    await sees(visitor, 'error', 'User rejected the request.');
+    await page.evaluate(() => { window.declineTokens = false; });
+    visitor.tech = 1_000_000_000; // What Devnet says after the next try.
+    await button.click();
+    await sees(visitor, 'holding', 'This wallet holds 1,000 Test-TECH v3 in public. That is the most it can offer.');
+    assert.equal(await button.isVisible(), false, 'enough to start');
+    assert.equal(await page.locator('#error').textContent(), '');
+    const [, asked] = await page.evaluate(() => window.tokensAsked), owner = await page.evaluate(() => window.phantom.solana.publicKey.toString());
+    assert.deepEqual({ ...asked, faucet: 0 }, { owner, mint: TECH, faucet: 0, units: '1000000000', network: 'devnet', wallets: 0 });
+    assert.match(asked.faucet, /^[1-9A-HJ-NP-Za-km-z]{43,44}$/);
+  });
+
+  test('a wallet that cannot pay the fee is sent to the faucet for Devnet SOL first', async t => {
+    const visitor = await person(t, 'visitor', { tech: 0, sol: 0 });
+    await visitor.page.goto(site.origin + '/desk.html');
+    await connect(visitor);
+    await sees(visitor, 'faucet', 'Devnet SOL is free: faucet.solana.com sends it to your address.');
+    assert.equal(await visitor.page.locator('#takeTokens').isVisible(), false);
   });
 
   test('without motion the start page shows the whole example at once', async t => {

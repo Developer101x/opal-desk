@@ -31,7 +31,7 @@ label.entry input,label.entry select{font:inherit;font-size:1.0625rem;color:var(
 .bid-review,.receipt-card{border:1px solid var(--line);padding:18px;display:grid;gap:12px}.receipt-card{border-color:var(--ok)}
 .desk-card .rows{margin-top:0}.desk-card .rows dd{font-variant-numeric:tabular-nums}
 .wallet-box{border-top:1px solid var(--line);padding-top:20px;display:grid;gap:12px}.wallet-box h2{font-size:1rem;font-family:var(--text);letter-spacing:0;color:var(--ink-2)}
-#walletOff,#walletOn,#walletNone,#inviteBox{display:grid;gap:10px}
+#walletOff,#walletOn,#walletNone,#inviteBox,#freeTokens{display:grid;gap:10px}#freeTokens{justify-items:start}
 #settlement{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:20px}#steps{display:grid;gap:12px}
 .steps-grid{display:grid;gap:8px}.steps-grid .btn{justify-content:flex-start;text-align:left}
 .stage-list{display:flex;flex-wrap:wrap;gap:6px;font-size:.8125rem;color:var(--ink-3)}

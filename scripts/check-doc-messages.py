@@ -10,7 +10,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUIDE = "docs/troubleshooting.md"
-SOURCES = ("public/room.js", "api/rooms.py", "settlement/browser-room.mjs", "settlement/refusal.mjs", "settlement/patient-fetch.mjs")
+SOURCES = ("public/room.js", "api/rooms.py", "settlement/browser-room.mjs", "settlement/refusal.mjs", "settlement/patient-fetch.mjs",
+           "settlement/test-tokens.mjs")
 
 
 def read(path):

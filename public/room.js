@@ -5,10 +5,10 @@ const A = OpalAmounts;
 // decimals. `mainnet` is the real coin, used only to read a reference price. A coin without a
 // Devnet test token is listed but cannot be offered yet.
 const COINS = [
-  {id:'tech',symbol:'TECH',name:'tech.fun',image:'/projects/tech-fun.png',test:'Test-TECH v3',devnet:'B3aYsuScvVrbCxSDBY1jzPpCmmDkKBco5Wjm8GAZ2esk',mainnet:'7tbuLDPa5RFZcZDPRrJG3PaaDw2g5LEpiawkHhPDtech'},
-  {id:'bopzop',symbol:'BOPZOP',name:'Bopzop',image:'/projects/bopzop.png',test:'Test-BOPZOP',devnet:'BjeG7p98TGZezMhsFPSFw2DjD5LDRU1p5LbWRqtHgpoe',mainnet:'2woXqTQ8GwzwRvheTKYpuJGHFfufxNm4sPDSg6UWyfoX'},
-  {id:'mermail',symbol:'MER',name:'Mermail',image:'/projects/mermail.png',test:'Test-MER',devnet:'HRbvrywme9Kj6eni5XFEy6kXbJWhZ4Qqep1yn3LbCG4J',mainnet:'B7e4nEFFZcPj5i1E3pg8HNfm4LFucAUNVQZ82Yd3tech'},
-  {id:'digitaldon',symbol:'DON',name:'DigitalDon',image:'/projects/digitaldon.png',test:'Test-DON',devnet:'5iJuaDdWG2t4PW1qjV5Kvjie4JroVvaiXYFLwztp5re',mainnet:null},
+  {id:'tech',symbol:'TECH',name:'tech.fun',image:'/projects/tech-fun.png',test:'Test-TECH v3',devnet:'B3aYsuScvVrbCxSDBY1jzPpCmmDkKBco5Wjm8GAZ2esk',faucet:'xQisXXmw5ucGEfmvQD4FWwGRFnkz8dxtjAyZad6iAAH',mainnet:'7tbuLDPa5RFZcZDPRrJG3PaaDw2g5LEpiawkHhPDtech'},
+  {id:'bopzop',symbol:'BOPZOP',name:'Bopzop',image:'/projects/bopzop.png',test:'Test-BOPZOP',devnet:'BjeG7p98TGZezMhsFPSFw2DjD5LDRU1p5LbWRqtHgpoe',faucet:'9cz11LqQU3qHRvTruGoWcauAHk6shC4Yb9XiZpgG58t8',mainnet:'2woXqTQ8GwzwRvheTKYpuJGHFfufxNm4sPDSg6UWyfoX'},
+  {id:'mermail',symbol:'MER',name:'Mermail',image:'/projects/mermail.png',test:'Test-MER',devnet:'HRbvrywme9Kj6eni5XFEy6kXbJWhZ4Qqep1yn3LbCG4J',faucet:'EHALvmDncpQ5jauWaa3nERzNitDkEum6wtbrb7k4qPEM',mainnet:'B7e4nEFFZcPj5i1E3pg8HNfm4LFucAUNVQZ82Yd3tech'},
+  {id:'digitaldon',symbol:'DON',name:'DigitalDon',image:'/projects/digitaldon.png',test:'Test-DON',devnet:'5iJuaDdWG2t4PW1qjV5Kvjie4JroVvaiXYFLwztp5re',faucet:'5FtNeD3YeRaK4y4uE3DStVCUisna1ahRszxrZSWLMCuy',mainnet:null},
   // The first test token, fixed supply 1,000. Rooms opened before the coin list existed still settle in it.
   {id:'tech-v2',legacy:true,ref:'tech',symbol:'TECH',name:'tech.fun',image:'/projects/tech-fun.png',test:'Test-TECH v2',devnet:'Fq8NFL9kPDbwxSrrtZqHTY3SJah15vHj9QoQYvkU3pc4',mainnet:'7tbuLDPa5RFZcZDPRrJG3PaaDw2g5LEpiawkHhPDtech'},
 ];
@@ -39,6 +39,9 @@ function useCoin(next){
 const RPC = NET.rpc;
 // Public SOL to keep for network fees and the one-time private registration. An estimate, not a quote.
 const FEE_RESERVE = 10000000n;
+// The faucet of a Devnet test token gives this much at a time (settlement/open-test-faucets.mjs).
+// Taking it opens a token account, which costs 0.00076 SOL.
+const FREE_TOKENS = 1000000000n, TAKING_COSTS = 1000000n;
 const byId = id => document.getElementById(id);
 const show = (id, on) => { byId(id).hidden = !on; };
 const ascii = new TextEncoder();
@@ -293,6 +296,10 @@ function intent(){
   // A wallet offers at most the TECH it holds. Public holdings are read from Devnet.
   const known=wallet&&held.tech!==null,over=known&&qty.units&&qty.units>held.tech;
   byId('holding').textContent=!mintOf(coin)?'':!wallet?'Connect your wallet to see how much '+nameOf(coin)+' you can offer.':!known?'':'This wallet holds '+tech(held.tech)+' in public. That is the most it can offer'+(held.tech===0n?', so it can only buy by answering an offer, unless it holds '+coin.symbol+' in its private Opal balance.':'.');
+  // Whoever holds no test token can take some. That costs a fee, so the wallet needs Devnet SOL first.
+  const free=NET.test&&!!coin.faucet&&known&&held.tech===0n&&held.sol>=TAKING_COSTS;
+  show('freeTokens',free);
+  if(free)byId('takeTokens').textContent='Get '+A.grouped(A.format(FREE_TOKENS,'TECH'))+' free '+nameOf(coin);
   show('privateHeldBox',!!over);
   if(typed&&!qty.error&&over&&!byId('privateHeld').checked)byId('qtyError').textContent='This wallet holds '+tech(held.tech)+' in public, which is '+tech(qty.units-held.tech)+' less than this block.';
   if(qty.units&&!askTouched){const suggested=referenceTotal(qty.units);byId('askTotal').value=suggested?A.format(suggested,'SOL'):'';}
@@ -315,6 +322,16 @@ function paintActions(){
   byId('walletWhy').textContent=latest&&!wallet?(latest.role==='owner'?'Connect the wallet that created this room to decide on offers.':'Connect the wallet you will trade with. Connecting only shares your public address. It does not take the seat in this room.')
     :'Connect the wallet you will trade with. Connecting only shares your public address.';
 }
+byId('takeTokens').onclick=()=>perform(async()=>{
+  needWallet();
+  const note=byId('takeNote'),before=note.textContent;
+  note.textContent='Confirm it in your wallet. After that Devnet needs a few seconds.';
+  try{
+    const {takeTestTokens}=await import('/devnet-room.mjs');
+    await takeTestTokens({wallets:()=>Array.from(standardWallets),owner:wallet.address,mint:mintOf(coin),faucet:coin.faucet,units:FREE_TOKENS,network:NET.name});
+    await readPublic();
+  }finally{note.textContent=before;}
+});
 byId('create').oninput=e=>{if(e.target.id==='askTotal')askTouched=!!e.target.value.trim();intent();paintWallet();};
 byId('create').onsubmit=e=>e.preventDefault();
 byId('createButton').onclick=()=>perform(async()=>{
