@@ -102,7 +102,7 @@ A room service that is not released yet runs beside the deployed one: start `set
 
 Anybody can take test tokens in the quote room, so nobody has to ask us for some. The right to mint each of them belongs to the [SPL token faucet](https://github.com/paul-schaaf/spl-token-faucet), the program `4bXpkKSV8swHSnwqtzuboGPaPDeEgAn4Vt8GfarV5rZt` on Devnet. It mints at most 1,000 tokens per transaction to whoever signs and pays the fee. It cannot be upgraded, and no key of ours is involved.
 
-`settlement/open-test-faucets.mjs` handed that right over, once for each token. Without `--send` it only tries the transactions on Devnet. With `--close` the wallet that created the tokens takes the right back. To add a coin, create its Devnet token with 6 decimals, add it to `COINS` in `public/room.js`, run the script and put the address it prints next to the token.
+`settlement/open-test-faucets.mjs` handed that right over, once for each token. Without `--send` it only tries the transactions on Devnet. With `--close` the wallet that created the tokens takes the right back. `settlement/free-tokens-walkthrough.mjs <coin id>` takes tokens in the page like a visitor. To add a coin, create its Devnet token with 6 decimals, add it to `COINS` in `public/room.js`, run the script and put the address it prints next to the token.
 
 ### After a verified swap
 
