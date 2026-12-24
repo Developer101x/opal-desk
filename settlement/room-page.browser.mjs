@@ -347,7 +347,7 @@ describe('room page', { concurrency: 3 }, () => {
   });
 
   test('a wallet that cannot pay the fee is sent to the faucet for Devnet SOL first', async t => {
-    const visitor = await person(t, 'visitor', { tech: 0, sol: 0 });
+    const visitor = await person(t, 'visitor', { tech: 0, sol: 1_050_000 }); // The token account costs 759,475 lamports, and 329,600 have to stay.
     await visitor.page.goto(site.origin + '/desk.html');
     await connect(visitor);
     await sees(visitor, 'faucet', 'Devnet SOL is free: faucet.solana.com sends it to your address.');

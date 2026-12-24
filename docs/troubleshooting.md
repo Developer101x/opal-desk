@@ -117,7 +117,7 @@ SOL in your wallet pays network fees. It does not pay for the swap until you dep
 
 > Devnet does not give out this test token right now. Nothing was signed.
 
-The free test tokens come from a faucet program on Devnet. The page tries the transaction before it asks your wallet, and Devnet refused it. Check that the wallet holds at least 0.001 Devnet SOL, and try again later.
+The free test tokens come from a faucet program on Devnet. The page tries the transaction before it asks your wallet, and Devnet refused it. Check that the wallet holds at least 0.002 Devnet SOL, and try again later.
 
 > Devnet has not confirmed the test tokens yet. Read your balances again in a minute.
 
