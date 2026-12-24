@@ -89,7 +89,10 @@ CI compares this table and `.env.example` with what the functions read (`scripts
 
 To try a page that is not released yet against the deployed service, name its files: `OPAL_SERVE=desk.html,room.js,room.css,devnet-room.mjs`. They then come from this checkout.
 
-`settlement/cancel-walkthrough.mjs <output folder>` plays a swap that does not happen, with the same two wallets: both sides pay in, the buyer declines to sign, the seller cancels, and each side takes its deposit back.
+Two more scripts play what can go wrong, with the same two wallets:
+
+- `settlement/cancel-walkthrough.mjs <output folder>`: both sides pay in, the buyer declines to sign, the seller cancels, and each side takes its deposit back.
+- `settlement/resume-walkthrough.mjs`: both sides reload in the middle, when a deposit was just sent, when a payment is prepared, after the first signature and when the swap was just sent. The first signature is left to expire. In the end there must be one deposit per wallet and one swap.
 
 A room service that is not released yet runs beside the deployed one: start `settlement/local-rooms-api.py` with a throwaway `DATABASE_URL` and name it with `OPAL_LOCAL_ROOMS=http://127.0.0.1:8787`. It then stores the swap parts. Everything else, including the relay, stays with the deployment.
 

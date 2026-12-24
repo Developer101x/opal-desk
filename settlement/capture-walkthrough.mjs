@@ -38,7 +38,7 @@ while(Date.now()<end&&done<2){
   if(v.receipt){done++;if(seen[w.name]!=='receipt'){seen[w.name]='receipt';await w.page.waitForTimeout(1500);await shot(w,'receipt');}continue;}
   const key=v.label+'|'+v.next;
   if(key!==seen[w.name]&&key!=='|'){seen[w.name]=key;console.log(w.name,'→',v.label,'·',v.next.slice(0,90),v.error?'· ERROR '+v.error:'');await shot(w,v.label||v.next||'step');}
-  if(process.env.OPAL_CLICK&&v.label&&!v.off)await w.page.locator('#advance').click().catch(()=>{});
+  if(process.env.OPAL_CLICK&&v.label&&!v.off)await w.page.locator('#advance').click({timeout:1000}).catch(()=>{});
  }
  await new Promise(r=>setTimeout(r,2500));
 }

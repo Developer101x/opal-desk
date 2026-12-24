@@ -1,9 +1,9 @@
 // A swap that does not happen, with the two disposable Devnet test wallets: both sides pay in, the
 // buyer's wallet declines to sign, the seller cancels, and each side takes its own deposit back.
 // Usage: node cancel-walkthrough.mjs <output folder>
-import {agreeQuote,openBrowser,openWallet,text} from './browser-resume-harness.mjs';
+import {agreePrice,openBrowser,openWallet,text} from './browser-resume-harness.mjs';
 const out=process.argv[2];if(!out)throw Error('Name an output folder');
-const qty=process.env.OPAL_QTY||'10',total=process.env.OPAL_ASK||'0.002';
+const qty=process.env.OPAL_QTY||'10',ask=process.env.OPAL_ASK||'0.002';
 const browser=await openBrowser();
 const seller=await openWallet(browser,'seller'),buyer=await openWallet(browser,'buyer');
 let n=0;
@@ -30,8 +30,7 @@ try{
   w.stats.allowDeposit=w.stats.allowWithdraw=w.stats.allowCancel=true;
  }
  buyer.stats.declineSwap=true;
- await agreeQuote(buyer,seller,{qty,total}); // Accepting starts the buyer's setup.
- await seller.page.locator('#advance').click();
+ await agreePrice(seller,buyer,{qty,ask});
  await until(seller,'swapNext',/Both payments are prepared/);
  await buyer.page.waitForFunction(()=>document.querySelector('#error').textContent,null,{timeout:60000});
  say(buyer,'declined to sign:',await text(buyer,'error'));

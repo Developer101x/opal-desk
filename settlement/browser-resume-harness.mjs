@@ -117,32 +117,15 @@ export async function view(w){
 }
 export async function reconnect(w){await reload(w);await step(w,'bindWallet');return view(w);}
 export async function reload(w){await w.page.reload();await w.page.locator('#settlement').waitFor({timeout:30000});}
-// Opens an invite room in which `seller` sells TECH to `buyer`; the buyer owns the room.
-// `total` is the exact SOL total for the whole block, as the invited trader types it.
-export async function agreeQuote(buyer,seller,{qty='10',total='0.001'}={}){
- const invitation=await openRoom(buyer,{side:'Buy',qty});
- await seller.page.goto(invitation);
- await sendTotal(seller,total);
- await decide(buyer,'accept');
- await seller.page.locator('#settlement').waitFor({timeout:30000});
- for(const w of [buyer,seller])console.log(w.name,await text(w,'delivery'));
-}
-// Creates an invite-only room as `owner` and returns the copied trader invitation.
-export async function openRoom(owner,{side,qty}){
- const o=owner.page;
- await o.goto(origin+'/desk.html');await o.locator('#disconnect').waitFor({timeout:20000});
- await o.check('input[name=side][value='+side+']');await o.fill('#qty',qty);if(!await o.inputValue('#askTotal'))await o.fill('#askTotal','0.035');await o.locator('#createButton').click();
- await o.locator('#invite').waitFor({timeout:30000});await o.locator('#invite').click();await o.waitForFunction(()=>document.querySelector('#copied').textContent);
- return o.evaluate(()=>navigator.clipboard.readText());
-}
-// The invited trader types a total, reviews it and signs it.
-export async function sendTotal(guest,total){
- const g=guest.page;
- await g.locator('#bid').waitFor({timeout:30000});await g.fill('#bid',total);await g.locator('#reviewButton').click();
- await g.locator('#send').click();await g.locator('#offer').waitFor({state:'hidden',timeout:30000});
-}
-// The owner accepts or declines the offer on screen.
-export async function decide(owner,action){
- await owner.page.locator('#'+action).waitFor({timeout:30000});await owner.page.locator('#'+action).click();
- await owner.page.locator('#decision').waitFor({state:'hidden',timeout:30000});
+// Opens an invite room in which `seller` offers a block at an asking total. `buyer` takes that price
+// and the seller accepts. Both pages then start to set up their payment on their own.
+export async function agreePrice(seller,buyer,{qty='10',ask='0.002'}={}){
+ const s=seller.page,b=buyer.page;
+ await s.goto(origin+'/desk.html');await s.locator('#disconnect').waitFor({timeout:30000});
+ await s.waitForFunction(()=>/You hold/.test(document.querySelector('#coins').innerText),null,{timeout:30000});
+ await s.fill('#qty',qty);await s.fill('#askTotal',ask);await s.locator('#createButton').click();
+ await s.locator('#invite').click({timeout:30000});await s.waitForFunction(()=>document.querySelector('#copied').textContent);
+ await b.goto(await s.evaluate(()=>navigator.clipboard.readText()));await b.locator('#takeAsk').click({timeout:30000});
+ await s.locator('#accept').click({timeout:30000});
+ for(const w of [seller,buyer]){await w.page.locator('#settlement').waitFor({timeout:30000});console.log(w.name,await text(w,'delivery'));}
 }
