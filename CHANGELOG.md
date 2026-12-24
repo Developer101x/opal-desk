@@ -16,6 +16,8 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Fixed
 
+- While a swap signed by both wallets still waits to be sent, the settlement steps no longer mark it as submitted.
+- A label beside a long signature, for example on the receipt, no longer breaks inside a word.
 - The old `/preview/` redirect page had no Content-Security-Policy. It has the same strict policy as the other pages now.
 - The reference price accepts ASCII digits only. A price written in other digit characters is ignored.
 - A malformed answer from the price source, or a malformed coin name, now gets a clear error instead of a generic one.

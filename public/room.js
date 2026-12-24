@@ -509,7 +509,8 @@ function paintPath(owner,sells,other,verb){
 function paintStage(stage){
   settleAt=stage==='finalized'?5:['buyer','seller','submitted','signed'].includes(stage)?3:2;if(pathArgs)paintPath(...pathArgs);
   const at=STAGES.indexOf(stage==='prepare'?'setup':stage==='signed'?'submitted':stage);
-  byId('stages').querySelectorAll('li').forEach((li,i)=>{li.toggleAttribute('data-done',at>i||stage==='finalized');li.toggleAttribute('data-on',at===i&&stage!=='finalized');});
+  // Signed by both and not sent yet: the signatures are done, and nothing is shown as submitted.
+  byId('stages').querySelectorAll('li').forEach((li,i)=>{li.toggleAttribute('data-done',at>i||stage==='finalized');li.toggleAttribute('data-on',at===i&&!['signed','finalized'].includes(stage));});
 }
 const receiptKey=()=>'opal-receipt:'+id;
 function showReceipt(signature){

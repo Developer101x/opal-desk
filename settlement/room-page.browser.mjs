@@ -8,7 +8,7 @@
 // Nothing here reaches the network. Devnet balances and the reference price are fixed answers, and a
 // stand-in replaces the settlement bundle: it keeps what the page hands over, and the test sets what
 // it reports. A real swap still needs the two-wallet Devnet run (docs/development.md).
-import test, { after, afterEach, before } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { serveSite } from './local-site.mjs';
 import { installTestWallet } from './test-wallet.mjs';
@@ -39,18 +39,20 @@ before(async () => {
 after(async () => { await browser?.close(); await site?.close(); });
 
 // One person: a browser of their own with one wallet. What the page sends and what goes wrong is kept.
-const people = [];
-afterEach(async () => {
-  const all = people.splice(0);
-  await Promise.all(all.map(who => who.context.close()));
-  for (const { name, trouble } of all) assert.deepEqual(trouble, [], 'the ' + name + "'s browser reported nothing");
-});
-async function person(name, { viewport = DESKTOP, sol = 2_000_000_000, tech = 5_000_000_000 } = {}) {
-  const context = await browser.newContext({ viewport, permissions: ['clipboard-read', 'clipboard-write'] });
+async function person(t, name, { viewport = DESKTOP, sol = 2_000_000_000, tech = 5_000_000_000 } = {}) {
+  const context = await browser.newContext({ viewport });
   const who = { name, context, sent: [], asked: [], trouble: [] };
+  t.after(async () => {
+    await context.close();
+    assert.deepEqual(who.trouble, [], 'nothing went wrong in the browser of the ' + name);
+  });
   await context.exposeFunction('walletAsked', message => { who.asked.push(message); });
   await context.addInitScript(installTestWallet);
-  await context.addInitScript(() => addEventListener('securitypolicyviolation', e => console.error('CSP blocked ' + e.blockedURI + ' (' + e.violatedDirective + ')')));
+  await context.addInitScript(() => {
+    addEventListener('securitypolicyviolation', e => console.error('CSP blocked ' + e.blockedURI + ' (' + e.violatedDirective + ')'));
+    // The tests run side by side and would share one real clipboard.
+    navigator.clipboard.writeText = async text => { window.copiedText = text; };
+  });
   await context.route(url => url.origin !== site.origin, async route => {
     const request = route.request(), { method } = request.postDataJSON() || {};
     const value = { getBalance: sol, getTokenAccountsByOwner: [{ account: { data: { parsed: { info: { mint: TECH, tokenAmount: { amount: String(tech), decimals: 6 } } } } } }] }[method];
@@ -65,11 +67,11 @@ async function person(name, { viewport = DESKTOP, sol = 2_000_000_000, tech = 5_
   page.on('console', message => { if (message.type() === 'error') who.trouble.push('Console: ' + message.text()); });
   // As it leaves the browser: the part of an address after # stays inside.
   context.on('request', request => who.sent.push({ address: request.url().split('#')[0], headers: JSON.stringify(request.headers()), body: request.postData() || '' }));
-  people.push(who);
   return who;
 }
 
-// Waits until the person can read these words there. No step may make the page wider than the screen.
+// Waits until the person can read these words there. No step may make the page wider than the screen
+// or squeeze a row's label until a word breaks.
 async function sees(who, id, words) {
   const read = () => who.page.locator('#' + id).innerText();
   for (const end = Date.now() + 15_000; !(await read()).includes(words);) {
@@ -78,6 +80,13 @@ async function sees(who, id, words) {
   }
   const [content, screen] = await who.page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   assert.ok(content <= screen, who.name + ': the page is ' + content + ' px wide on a ' + screen + ' px screen at "' + words + '"');
+  assert.deepEqual(await who.page.evaluate(() => [...document.querySelectorAll('.rows dt')].flatMap(({ firstChild: text }) =>
+    [...text.data.matchAll(/\S+/g)].filter(word => {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      return new Set(Array.from(range.getClientRects(), box => box.top)).size > 1;
+    }).map(String))), [], who.name + ': broken words at "' + words + '"');
 }
 const press = (who, id) => who.page.locator('#' + id).click();
 const connect = who => who.page.locator('#walletChoices button', { hasText: 'Connect Phantom' }).click();
@@ -95,11 +104,11 @@ async function openRoom(seller, { qty, ask, visibility = 'private' }) {
 async function invitationFrom(seller) {
   await press(seller, 'invite');
   await sees(seller, 'copied', 'Trader invitation copied.');
-  return seller.page.evaluate(() => navigator.clipboard.readText());
+  return seller.page.evaluate(() => window.copiedText);
 }
 // Seller and buyer in a room whose asking price was taken and accepted.
-async function agreed({ qty = '1234.5', ask = '0.0345' } = {}) {
-  const seller = await person('seller'), buyer = await person('buyer', { viewport: PHONE, tech: 0 });
+async function agreed(t, { qty = '1234.5', ask = '0.0345' } = {}) {
+  const seller = await person(t, 'seller'), buyer = await person(t, 'buyer', { viewport: PHONE, tech: 0 });
   await openRoom(seller, { qty, ask });
   const invitation = await invitationFrom(seller);
   await buyer.page.goto(invitation);
@@ -110,144 +119,152 @@ async function agreed({ qty = '1234.5', ask = '0.0345' } = {}) {
   return { seller, buyer, invitation };
 }
 
-test('an invited buyer names a total, is declined, and then takes the asking price', async () => {
-  const seller = await person('seller'), buyer = await person('buyer', { viewport: PHONE, tech: 0 });
-  await openRoom(seller, { qty: '1000', ask: '0.035' });
-  await sees(seller, 'heading', 'You are selling 1,000 Test-TECH v3.');
-  await sees(seller, 'outcome', 'Waiting for the buyer.');
+describe('room page', { concurrency: 3 }, () => {
+  test('an invited buyer names a total, is declined, and then takes the asking price', async t => {
+    const seller = await person(t, 'seller'), buyer = await person(t, 'buyer', { viewport: PHONE, tech: 0 });
+    await openRoom(seller, { qty: '1000', ask: '0.035' });
+    await sees(seller, 'heading', 'You are selling 1,000 Test-TECH v3.');
+    await sees(seller, 'outcome', 'Waiting for the buyer.');
 
-  await buyer.page.goto(await invitationFrom(seller));
-  await sees(buyer, 'heading', 'You are buying 1,000 Test-TECH v3.');
-  await sees(buyer, 'outcome', 'The seller asks 0.035 SOL for 1,000 Test-TECH v3.');
-  await connect(buyer);
-  await buyer.page.fill('#bid', '0.03');
-  await sees(buyer, 'unit', 'You typed a total of 0.03 SOL. 0.00003 SOL per TECH.');
-  await press(buyer, 'reviewButton');
-  await sees(buyer, 'reviewText', 'You offer exactly 0.03 SOL in total for all 1,000 Test-TECH v3.');
-  await press(buyer, 'send');
-  await sees(buyer, 'outcome', 'Your offer of 0.03 SOL is with the seller.');
-  await sees(buyer, 'deadline', 'Open for ');
+    await buyer.page.goto(await invitationFrom(seller));
+    await sees(buyer, 'heading', 'You are buying 1,000 Test-TECH v3.');
+    await sees(buyer, 'outcome', 'The seller asks 0.035 SOL for 1,000 Test-TECH v3.');
+    await connect(buyer);
+    await buyer.page.fill('#bid', '0.03');
+    await sees(buyer, 'unit', 'You typed a total of 0.03 SOL. 0.00003 SOL per TECH.');
+    await press(buyer, 'reviewButton');
+    await sees(buyer, 'reviewText', 'You offer exactly 0.03 SOL in total for all 1,000 Test-TECH v3.');
+    await press(buyer, 'send');
+    await sees(buyer, 'outcome', 'Your offer of 0.03 SOL is with the seller.');
+    await sees(buyer, 'deadline', 'Open for ');
 
-  await sees(seller, 'outcome', 'Buyer offers 0.03 SOL for your 1,000 Test-TECH v3.');
-  await press(seller, 'decline');
-  await sees(seller, 'outcome', 'You declined this offer.');
-  await sees(buyer, 'outcome', 'Seller declined your offer.');
-  await sees(buyer, 'detail', 'No funds moved.');
+    await sees(seller, 'outcome', 'Buyer offers 0.03 SOL for your 1,000 Test-TECH v3.');
+    await press(seller, 'decline');
+    await sees(seller, 'outcome', 'You declined this offer.');
+    await sees(buyer, 'outcome', 'Seller declined your offer.');
+    await sees(buyer, 'detail', 'No funds moved.');
 
-  await sees(buyer, 'takeAsk', 'Take this price: pay 0.035 SOL for 1,000 Test-TECH v3');
-  await press(buyer, 'takeAsk');
-  await sees(seller, 'outcome', 'Buyer offers 0.035 SOL for your 1,000 Test-TECH v3.');
-  await press(seller, 'accept');
-  await sees(seller, 'delivery', 'You send 1,000 Test-TECH v3 and receive 0.035 Test-SOL.');
-  await sees(buyer, 'delivery', 'You send 0.035 Test-SOL and receive 1,000 Test-TECH v3.');
-  // Both chose the guided way, so both sides go on into settlement with the terms they agreed on.
-  const terms = { ownerSells: true, network: 'devnet', decimals: 6, mint: TECH, symbol: 'Test-TECH v3', quantity: '1000', payment: '0.035' };
-  for (const [who, role] of [[seller, 'owner'], [buyer, 'guest']]) {
-    await who.page.waitForFunction(() => window.standIn);
-    assert.deepEqual(await who.page.evaluate(() => window.standIn.handed), { role, ...terms });
-  }
-  // A wallet only ever signed quote messages for this site.
-  for (const who of [seller, buyer]) for (const message of who.asked)
-    assert.ok(message.startsWith('Opal Desk | Devnet quote only | No transfer\n' + new URL(site.origin).host + '\n'), message);
-  assert.deepEqual([seller, buyer].map(who => who.asked.map(message => message.split('\n')[3])), [['create', 'decline', 'accept'], ['quote', 'quote']]);
-});
-
-test('the service learns neither key, price nor size of a private room, and no address carries a credential', async () => {
-  const { seller, buyer, invitation } = await agreed({ qty: '1234.5', ask: '0.0345' });
-  const [id, inviteToken, key] = invitation.split('#')[1].split('.');
-  const [, ownerToken] = new URL(seller.page.url()).hash.slice(1).split('.');
-  assert.ok(id && inviteToken && key && ownerToken);
-  assert.ok(!invitation.includes(ownerToken), 'the invitation does not contain the owner credential');
-  for (const who of [seller, buyer]) {
-    assert.ok(who.sent.some(request => request.body.includes(id)), 'the room was used');
-    for (const { address, headers, body } of who.sent) {
-      for (const secret of [key, '1234.5', '1,234.5', '1234500000', '0.0345', '34500000'])
-        assert.ok(![address, headers, body].some(part => part.includes(secret)), who.name + ' sent ' + secret + ' to ' + address);
-      for (const credential of [ownerToken, inviteToken]) assert.ok(!address.includes(credential), who.name + ' put a credential into ' + address);
+    await sees(buyer, 'takeAsk', 'Take this price: pay 0.035 SOL for 1,000 Test-TECH v3');
+    await press(buyer, 'takeAsk');
+    await sees(seller, 'outcome', 'Buyer offers 0.035 SOL for your 1,000 Test-TECH v3.');
+    await press(seller, 'accept');
+    await sees(seller, 'delivery', 'You send 1,000 Test-TECH v3 and receive 0.035 Test-SOL.');
+    await sees(buyer, 'delivery', 'You send 0.035 Test-SOL and receive 1,000 Test-TECH v3.');
+    // Both chose the guided way, so both sides go on into settlement with the terms they agreed on.
+    const terms = { ownerSells: true, network: 'devnet', decimals: 6, mint: TECH, symbol: 'Test-TECH v3', quantity: '1000', payment: '0.035' };
+    for (const [who, role] of [[seller, 'owner'], [buyer, 'guest']]) {
+      await who.page.waitForFunction(() => window.standIn);
+      assert.deepEqual(await who.page.evaluate(() => window.standIn.handed), { role, ...terms });
     }
-  }
-});
+    // A wallet only ever signed quote messages for this site.
+    for (const who of [seller, buyer]) for (const message of who.asked)
+      assert.ok(message.startsWith('Opal Desk | Devnet quote only | No transfer\n' + new URL(site.origin).host + '\n'), message);
+    assert.deepEqual([seller, buyer].map(who => who.asked.map(message => message.split('\n')[3])), [['create', 'decline', 'accept'], ['quote', 'quote']]);
+  });
 
-test('swap parts reach the other wallet encrypted, and a reload cannot replace them', async () => {
-  const { seller, buyer } = await agreed();
-  const publish = (who, value) => who.page.evaluate(value => window.standIn.ctx.publish('leg', value), value);
-  const read = who => who.page.evaluate(() => window.standIn.ctx.read());
-  assert.equal(await publish(seller, 'payment proof 1 of the seller'), 'payment proof 1 of the seller');
-  const state = await read(buyer);
-  assert.deepEqual(state.parts.map(({ role, phase, value }) => [role, phase, value]), [['owner', 'leg', 'payment proof 1 of the seller']]);
-  assert.match(state.owner, /^[0-9a-f]{64}$/);
-  assert.notEqual(state.owner, state.guest);
-  assert.ok(!seller.sent.some(({ body }) => body.includes('payment proof')), 'the service only got ciphertext');
-  // The same wallet after a reload, with a newly made proof: the room keeps the first one.
-  await seller.page.reload();
-  await press(seller, 'advance');
-  await seller.page.waitForFunction(() => window.standIn?.ran.includes('prepare'));
-  assert.equal(await publish(seller, 'payment proof 2 of the seller'), 'payment proof 1 of the seller');
-  assert.deepEqual((await read(buyer)).parts.map(({ value }) => value), ['payment proof 1 of the seller']);
-});
+  test('the service learns neither key, price nor size of a private room, and no address carries a credential', async t => {
+    const { seller, buyer, invitation } = await agreed(t, { qty: '1234.5', ask: '0.0345' });
+    const [id, inviteToken, key] = invitation.split('#')[1].split('.');
+    const [, ownerToken] = new URL(seller.page.url()).hash.slice(1).split('.');
+    assert.ok(id && inviteToken && key && ownerToken);
+    assert.ok(!invitation.includes(ownerToken), 'the invitation does not contain the owner credential');
+    for (const who of [seller, buyer]) {
+      assert.ok(who.sent.some(request => request.body.includes(id)), 'the room was used');
+      for (const { address, headers, body } of who.sent) {
+        for (const secret of [key, '1234.5', '1,234.5', '1234500000', '0.0345', '34500000'])
+          assert.ok(![address, headers, body].some(part => part.includes(secret)), who.name + ' sent ' + secret + ' to ' + address);
+        for (const credential of [ownerToken, inviteToken]) assert.ok(!address.includes(credential), who.name + ' put a credential into ' + address);
+      }
+    }
+  });
 
-test('a public offer goes from the board to the first wallet that takes it', async () => {
-  const seller = await person('seller'), buyer = await person('buyer', { viewport: PHONE, tech: 0 }), late = await person('late buyer', { tech: 0 });
-  await openRoom(seller, { qty: '250', ask: '0.01', visibility: 'public' });
-  await sees(seller, 'detail', 'Your request is on the public offer board.');
-  const room = new URL(seller.page.url()).hash.slice(1, 33);
+  test('swap parts reach the other wallet encrypted, and a reload cannot replace them', async t => {
+    const { seller, buyer } = await agreed(t);
+    const publish = (who, value) => who.page.evaluate(value => window.standIn.ctx.publish('leg', value), value);
+    const read = who => who.page.evaluate(() => window.standIn.ctx.read());
+    assert.equal(await publish(seller, 'payment proof 1 of the seller'), 'payment proof 1 of the seller');
+    const state = await read(buyer);
+    assert.deepEqual(state.parts.map(({ role, phase, value }) => [role, phase, value]), [['owner', 'leg', 'payment proof 1 of the seller']]);
+    assert.match(state.owner, /^[0-9a-f]{64}$/);
+    assert.notEqual(state.owner, state.guest);
+    assert.ok(!seller.sent.some(({ body }) => body.includes('payment proof')), 'the service only got ciphertext');
+    // The same wallet after a reload, with a newly made proof: the room keeps the first one.
+    await seller.page.reload();
+    await press(seller, 'advance');
+    await seller.page.waitForFunction(() => window.standIn?.ran.includes('prepare'));
+    assert.equal(await publish(seller, 'payment proof 2 of the seller'), 'payment proof 1 of the seller');
+    assert.deepEqual((await read(buyer)).parts.map(({ value }) => value), ['payment proof 1 of the seller']);
+  });
 
-  await buyer.page.goto(site.origin + '/#/blocks');
-  await buyer.page.locator('a[href="/desk.html?offer=' + room + '"]').click();
-  await sees(buyer, 'heading', 'You would buy 250 Test-TECH v3.');
-  await late.page.goto(site.origin + '/desk.html?offer=' + room);
-  await sees(late, 'heading', 'You would buy 250 Test-TECH v3.');
-  await connect(buyer);
-  await press(buyer, 'claimButton');
-  await sees(buyer, 'outcome', 'The seller asks 0.01 SOL for 250 Test-TECH v3.');
+  test('a public offer goes from the board to the first wallet that takes it', async t => {
+    const seller = await person(t, 'seller'), buyer = await person(t, 'buyer', { viewport: PHONE, tech: 0 }), late = await person(t, 'late buyer', { tech: 0 });
+    await openRoom(seller, { qty: '250', ask: '0.01', visibility: 'public' });
+    await sees(seller, 'detail', 'Your request is on the public offer board.');
+    const room = new URL(seller.page.url()).hash.slice(1, 33);
 
-  await connect(late);
-  await press(late, 'claimButton');
-  await sees(late, 'error', 'Another trader already took this offer.');
-  assert.deepEqual(late.trouble.splice(0), ['Console: Failed to load resource: the server responded with a status of 409 (Conflict)']);
-  await late.page.reload();
-  await sees(late, 'heading', 'This offer is no longer open.');
+    await buyer.page.goto(site.origin + '/#/blocks');
+    await buyer.page.locator('a[href="/desk.html?offer=' + room + '"]').click();
+    await sees(buyer, 'heading', 'You would buy 250 Test-TECH v3.');
+    await late.page.goto(site.origin + '/desk.html?offer=' + room);
+    await sees(late, 'heading', 'You would buy 250 Test-TECH v3.');
+    await connect(buyer);
+    await press(buyer, 'claimButton');
+    await sees(buyer, 'outcome', 'The seller asks 0.01 SOL for 250 Test-TECH v3.');
 
-  await press(buyer, 'takeAsk');
-  await sees(seller, 'outcome', 'Buyer offers 0.01 SOL for your 250 Test-TECH v3.');
-});
+    await connect(late);
+    await press(late, 'claimButton');
+    await sees(late, 'error', 'Another trader already took this offer.');
+    assert.deepEqual(late.trouble.splice(0), ['Console: Failed to load resource: the server responded with a status of 409 (Conflict)']);
+    await late.page.reload();
+    await sees(late, 'heading', 'This offer is no longer open.');
 
-test('a link that is cut off or belongs to a closed room says so', async () => {
-  const visitor = await person('visitor');
-  await visitor.page.goto(site.origin + '/desk.html#' + 'a'.repeat(32) + '.' + 'b'.repeat(64));
-  await sees(visitor, 'error', 'This link is incomplete.');
-  await visitor.page.goto(site.origin + '/desk.html?closed#' + ['a'.repeat(32), 'b'.repeat(64), 'A'.repeat(43)].join('.'));
-  await sees(visitor, 'error', 'This room is closed or the link is not valid any more.');
-  assert.deepEqual(visitor.trouble.splice(0), ['Console: Failed to load resource: the server responded with a status of 403 (Forbidden)']);
-});
+    await press(buyer, 'takeAsk');
+    await sees(seller, 'outcome', 'Buyer offers 0.01 SOL for your 250 Test-TECH v3.');
+  });
 
-test('the settlement panel asks each wallet in turn and ends with the receipt', async () => {
-  const { seller, buyer } = await agreed({ qty: '1000', ask: '0.035' });
-  const report = (who, next) => who.page.evaluate(next => { window.standIn.next = next; }, next);
-  const ran = who => who.page.evaluate(() => window.standIn.ran.join(' '));
-  await sees(buyer, 'swapNext', 'Your payment is prepared.');
-  assert.equal(await ran(buyer), 'register deposit prepare');
+  test('a link that is cut off or belongs to a closed room says so', async t => {
+    const visitor = await person(t, 'visitor');
+    await visitor.page.goto(site.origin + '/desk.html#' + 'a'.repeat(32) + '.' + 'b'.repeat(64));
+    await sees(visitor, 'error', 'This link is incomplete.');
+    await visitor.page.goto(site.origin + '/desk.html?closed#' + ['a'.repeat(32), 'b'.repeat(64), 'A'.repeat(43)].join('.'));
+    await sees(visitor, 'error', 'This room is closed or the link is not valid any more.');
+    assert.deepEqual(visitor.trouble.splice(0), ['Console: Failed to load resource: the server responded with a status of 403 (Forbidden)']);
+  });
 
-  // Both payments are ready: the buyer signs first, the seller waits.
-  await report(seller, { stage: 'buyer', text: 'Waiting for the SOL buyer to sign first.' });
-  await report(buyer, { stage: 'buyer', step: 'authorize', text: 'Sign the shared swap.' });
-  await sees(buyer, 'swapNext', 'Signed.');
-  await sees(seller, 'advance', 'Waiting for the other wallet');
-  assert.equal(await ran(buyer), 'register deposit prepare authorize');
-  assert.equal(await ran(seller), 'register deposit prepare');
+  test('the settlement panel asks each wallet in turn and ends with the receipt', async t => {
+    const { seller, buyer } = await agreed(t, { qty: '1000', ask: '0.035' });
+    const report = (who, next) => who.page.evaluate(next => { window.standIn.next = next; }, next);
+    const ran = who => who.page.evaluate(() => window.standIn.ran.join(' '));
+    const stages = who => who.page.evaluate(() => Object.fromEntries(['done', 'on'].map(mark =>
+      [mark, Array.from(document.querySelectorAll('#stages [data-' + mark + ']'), stage => stage.textContent)])));
+    await sees(buyer, 'swapNext', 'Your payment is prepared.');
+    assert.equal(await ran(buyer), 'register deposit prepare');
 
-  // The seller signs second, and the same approval submits the swap.
-  await report(seller, { stage: 'seller', step: 'authorize', text: 'The SOL buyer signed. Sign the same swap now.' });
-  await seller.page.waitForFunction(() => window.standIn.ran.includes('settle'));
-  assert.equal(await ran(seller), 'register deposit prepare authorize settle');
+    // Both payments are ready: the buyer signs first, the seller waits.
+    await report(seller, { stage: 'buyer', text: 'Waiting for the SOL buyer to sign first.' });
+    await report(buyer, { stage: 'buyer', step: 'authorize', text: 'Sign the shared swap.' });
+    await sees(buyer, 'swapNext', 'Signed.');
+    await sees(seller, 'advance', 'Waiting for the other wallet');
+    assert.equal(await ran(buyer), 'register deposit prepare authorize');
+    assert.equal(await ran(seller), 'register deposit prepare');
+    // Both have signed and nobody has sent the swap: no step claims that it was submitted.
+    await report(buyer, { stage: 'signed', step: 'settle', text: 'Both wallets signed.' });
+    await sees(buyer, 'advance', 'Submit the swap');
+    assert.deepEqual(await stages(buyer), { done: ['Set up payments', 'Waiting for buyer signature', 'Waiting for seller signature'], on: [] });
 
-  const signature = '5'.repeat(88);
-  for (const who of [seller, buyer]) await report(who, { stage: 'finalized', text: 'Done.', done: true, signature });
-  await sees(seller, 'receiptMine', 'You received 0.035 SOL in your private balance and sent 1,000 Test-TECH v3.');
-  await sees(buyer, 'receiptMine', 'You received 1,000 Test-TECH v3 in your private balance and sent 0.035 SOL.');
-  for (const who of [seller, buyer])
-    assert.equal(await who.page.locator('#receiptRows a').getAttribute('href'), 'https://solscan.io/tx/' + signature + '?cluster=devnet');
-  // The receipt is still there after a reload, before any wallet is connected to settlement again.
-  await buyer.page.reload();
-  await sees(buyer, 'receiptMine', 'You received 1,000 Test-TECH v3');
+    // The seller signs second, and the same approval submits the swap.
+    await report(seller, { stage: 'seller', step: 'authorize', text: 'The SOL buyer signed. Sign the same swap now.' });
+    await seller.page.waitForFunction(() => window.standIn.ran.includes('settle'));
+    assert.equal(await ran(seller), 'register deposit prepare authorize settle');
+
+    const signature = '5'.repeat(88);
+    for (const who of [seller, buyer]) await report(who, { stage: 'finalized', text: 'Done.', done: true, signature });
+    await sees(seller, 'receiptMine', 'You received 0.035 SOL in your private balance and sent 1,000 Test-TECH v3.');
+    await sees(buyer, 'receiptMine', 'You received 1,000 Test-TECH v3 in your private balance and sent 0.035 SOL.');
+    for (const who of [seller, buyer])
+      assert.equal(await who.page.locator('#receiptRows a').getAttribute('href'), 'https://solscan.io/tx/' + signature + '?cluster=devnet');
+    // The receipt is still there after a reload, before any wallet is connected to settlement again.
+    await buyer.page.reload();
+    await sees(buyer, 'receiptMine', 'You received 1,000 Test-TECH v3');
+  });
 });

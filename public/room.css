@@ -72,3 +72,5 @@ small[role=status]{display:block;color:var(--ok);font-size:.875rem;overflow-wrap
 
 /* Long addresses and signatures must wrap, or a phone page grows sideways. */
 .confirm-row,.confirm-row p,#withdrawStatus,#receipt{overflow-wrap:anywhere;min-width:0}
+/* A long signature beside a label takes its room from the free space, never from the middle of a word. */
+.room-live .rows dt{overflow-wrap:normal;min-width:min-content}
