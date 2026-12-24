@@ -8,7 +8,11 @@ const browser=await openBrowser();
 const seller=await openWallet(browser,'seller'),buyer=await openWallet(browser,'buyer');
 let n=0;
 const say=(w,...words)=>console.log(new Date().toISOString().slice(11,19),w.name,...words);
-const shot=(w,label)=>w.page.locator('#settlement').screenshot({path:out+'/cancel-'+(++n)+'-'+w.name+'-'+label+'.png'});
+// Once a deposit is back, a reloaded room has nothing left to settle and shows its status only.
+const shot=async(w,label)=>{
+ const area=await w.page.locator('#settlement').isVisible()?'#settlement':'#status';
+ await w.page.locator(area).screenshot({path:out+'/cancel-'+(++n)+'-'+w.name+'-'+label+'.png'});
+};
 // Waits until one element says what is expected. An error on the page ends the wait.
 async function until(w,id,pattern,timeout=150000){
  await w.page.waitForFunction(([id,source])=>new RegExp(source).test(document.getElementById(id).textContent)||document.getElementById('error').textContent,[id,pattern.source],{timeout});
@@ -46,7 +50,7 @@ try{
  await seller.page.reload();await until(seller,'detail',/Your deposit is back in your public wallet/,30000);
  for(const id of ['advance','cancelSwap'])if(await seller.page.locator('#'+id).isVisible())throw Error('A cancelled swap still offers #'+id);
  await shot(seller,'after-reload');
- for(const w of [seller,buyer])say(w,'swap signatures',w.stats.swapSignatures,'own transactions',w.stats.ownSignatures);
+ for(const w of [seller,buyer])say(w,'swap signatures',w.stats.swapSignatures,'own transactions',w.stats.ownSignatures,'signed messages',w.stats.messages);
  console.log('BOTH DEPOSITS BACK');
 }catch(error){for(const w of [seller,buyer])await shot(w,'stopped').catch(()=>{});console.log('NOT FINISHED ·',error.message);process.exitCode=1;}
 await closeBrowser(browser);
