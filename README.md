@@ -46,7 +46,8 @@ It runs on Solana Devnet, so it costs nothing.
 
 1. Set your wallet to Devnet. In Phantom: *Settings*, *Developer Settings*, *Testnet Mode*.
 2. Get free Devnet SOL from [faucet.solana.com](https://faucet.solana.com). About 0.01 SOL covers the fees, and a buyer also needs the price.
-3. Buy first: take an open offer on the [offer board](https://opal-desk-preview.vercel.app/#/blocks), or ask someone who holds a test token for an invitation. What you bought you can sell in a [room](https://opal-desk-preview.vercel.app/desk.html) of your own.
+3. Get free test tokens in the [quote room](https://opal-desk-preview.vercel.app/desk.html): connect your wallet, choose a coin and press *Get 1,000 free Test-TECH v3*.
+4. Offer them and send the invitation to the person who buys. Or take an open offer on the [offer board](https://opal-desk-preview.vercel.app/#/blocks).
 
 A swap needs two people at the same time, or two wallets in two browsers. From the first signature on, the other side has about 30 seconds to sign.
 

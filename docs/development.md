@@ -98,6 +98,12 @@ Two more scripts play what can go wrong, with the same two wallets:
 
 A room service that is not released yet runs beside the deployed one: start `settlement/local-rooms-api.py` with a throwaway `DATABASE_URL` and name it with `OPAL_LOCAL_ROOMS=http://127.0.0.1:8787`. It then stores the swap parts. Everything else, including the relay, stays with the deployment.
 
+### Test tokens
+
+Anybody can take test tokens in the quote room, so nobody has to ask us for some. The right to mint each of them belongs to the [SPL token faucet](https://github.com/paul-schaaf/spl-token-faucet), the program `4bXpkKSV8swHSnwqtzuboGPaPDeEgAn4Vt8GfarV5rZt` on Devnet. It mints at most 1,000 tokens per transaction to whoever signs and pays the fee. It cannot be upgraded, and no key of ours is involved.
+
+`settlement/open-test-faucets.mjs` handed that right over, once for each token. Without `--send` it only tries the transactions on Devnet. With `--close` the wallet that created the tokens takes the right back. To add a coin, create its Devnet token with 6 decimals, add it to `COINS` in `public/room.js`, run the script and put the address it prints next to the token.
+
 ### After a verified swap
 
 `settlement/verified-swap.json` names the last two-wallet swap that finalized with this code: its signature and slot, the date, and the versions of the privacy SDK and `@solana/kit` it ran with. Update it whenever you repeat the swap. Two checks read it:

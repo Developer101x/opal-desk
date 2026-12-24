@@ -115,6 +115,16 @@ Solana answered with an error. The number in the message names it. Press the sam
 
 SOL in your wallet pays network fees. It does not pay for the swap until you deposit it into your private balance. The page names the amount that is missing on your side. Devnet SOL is free at [faucet.solana.com](https://faucet.solana.com).
 
+> Devnet does not give out this test token right now. Nothing was signed.
+
+The free test tokens come from a faucet program on Devnet. The page tries the transaction before it asks your wallet, and Devnet refused it. Check that the wallet holds at least 0.001 Devnet SOL, and try again later.
+
+> Devnet has not confirmed the test tokens yet. Read your balances again in a minute.
+
+> Devnet refused the test tokens. Nothing arrived. Try again.
+
+If the tokens did not arrive, take them again. The only cost is a network fee in Devnet SOL.
+
 ## Signing the swap
 
 > Sign the current swap draft first.

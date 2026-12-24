@@ -58,11 +58,14 @@ def test_trade_size_cap_matches_on_every_side():
 def test_coins_match_the_page():
     # A public offer may name a coin only where the page has a mint for it on that network.
     room = read("public/room.js")
-    coins = re.findall(r"\{id:'([a-z0-9-]+)',(legacy:true,)?[^}]*devnet:('[^']+'|null),mainnet:('[^']+'|null)\}", room)
+    coins = re.findall(r"\{id:'([a-z0-9-]+)',(legacy:true,)?[^}]*devnet:('[^']+'|null),(?:faucet:'[^']+',)?mainnet:('[^']+'|null)\}", room)
     assert len(coins) == 5, coins
     listed = [(coin, devnet, mainnet.strip("'")) for coin, legacy, devnet, mainnet in coins if not legacy]
     assert n.NETWORKS["devnet"]["coins"] == {coin for coin, devnet, _ in listed if devnet != "null"}
     assert n.NETWORKS["mainnet"]["coins"] == {coin for coin, _, mainnet in listed if mainnet != "null"}
+    # Each test token that can be offered has a faucet of its own. A shared one would mint the wrong token.
+    faucets = re.findall(r"devnet:'[^']+',faucet:'([^']+)'", room)
+    assert len(faucets) == len(set(faucets)) == len(n.NETWORKS["devnet"]["coins"]), faucets
     # The reference price reads the same real mints the page names.
     sys.path.insert(0, HERE)
     import rooms
