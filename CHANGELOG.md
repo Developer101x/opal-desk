@@ -21,6 +21,9 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 ### Fixed
 
 - “Withdraw to my wallet” failed for tokens, so a buyer could not move a received token out of the private balance. SOL was not affected and nothing was lost. The page compared the target of the withdrawal with the wallet address, but a token goes to the wallet's token account. The check now names the exact account for each coin.
+- “Withdraw to my wallet” ignored clicks for up to 40 seconds after a swap, without a word, because the page was still reading the private balance. The swap step now ends with the swap. A withdrawal starts right away and waits until the privacy service knows the swap, so it never finds the old balance. Any other click that has to wait is answered.
+- After a swap, the private balance was read without success when the room service had confirmed the swap, and the page said that it was still syncing.
+- In a cancelled room, a wallet that took its deposit back read that it had cancelled the swap itself, and the button for the deposit stayed. The page now names the side that cancelled and says when the deposit is back, also after a reload.
 - A step that fails inside the privacy SDK now shows the reason. Before, the page showed only a code such as `WALLET_BUILD_WITHDRAWAL`. An error from Solana says what to do instead of naming a command to run.
 - When the public Solana endpoint refused requests, for example with both wallets behind one internet connection, every request asked again on its own and kept the limit exceeded. The page now waits as a whole and goes on by itself. While a signature waits, it also asks for the block height half as often.
 - After the seller had sent the swap, the page still asked the seller to sign it.

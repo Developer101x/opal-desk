@@ -1,7 +1,7 @@
 // A swap that does not happen, with the two disposable Devnet test wallets: both sides pay in, the
 // buyer's wallet declines to sign, the seller cancels, and each side takes its own deposit back.
 // Usage: node cancel-walkthrough.mjs <output folder>
-import {agreePrice,openBrowser,openWallet,text} from './browser-resume-harness.mjs';
+import {agreePrice,closeBrowser,openBrowser,openWallet,text} from './browser-resume-harness.mjs';
 const out=process.argv[2];if(!out)throw Error('Name an output folder');
 const qty=process.env.OPAL_QTY||'10',ask=process.env.OPAL_ASK||'0.002';
 const browser=await openBrowser();
@@ -41,14 +41,12 @@ try{
  await until(buyer,'swapNext',/The other wallet cancelled this swap/,5000);
  await shot(buyer,'other-side-cancelled');
  await takeBack(buyer);
- // After a reload the room says it before anyone connects, and there is nothing left to take back.
- await seller.page.reload();await until(seller,'outcome',/Swap cancelled/,30000);
- if(await seller.page.locator('#advance').isVisible())throw Error('A cancelled swap still offers to pay in');
+ await until(buyer,'swapNext',/The other wallet cancelled this swap/,5000);
+ // After a reload the room says it before anyone connects, and offers nothing that is already done.
+ await seller.page.reload();await until(seller,'detail',/Your deposit is back in your public wallet/,30000);
+ for(const id of ['advance','cancelSwap'])if(await seller.page.locator('#'+id).isVisible())throw Error('A cancelled swap still offers #'+id);
  await shot(seller,'after-reload');
- await seller.page.locator('#cancelSwap').click();
- await seller.page.waitForFunction(()=>document.querySelector('#error').textContent,null,{timeout:60000});
- say(seller,'second try:',await text(seller,'error'));
  for(const w of [seller,buyer])say(w,'swap signatures',w.stats.swapSignatures,'own transactions',w.stats.ownSignatures);
  console.log('BOTH DEPOSITS BACK');
 }catch(error){for(const w of [seller,buyer])await shot(w,'stopped').catch(()=>{});console.log('NOT FINISHED ·',error.message);process.exitCode=1;}
-await browser.close();
+await closeBrowser(browser);

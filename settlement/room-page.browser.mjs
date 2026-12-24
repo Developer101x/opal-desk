@@ -34,14 +34,14 @@ export async function connectRoom(ctx) {
   return { isSeller: (role === 'owner') === ownerSells, disconnect() {},
     // A draft given 30 seconds has 27 left at a check three seconds later.
     next: async () => { const { until, ...next } = stand.next; stand.log.push('check ' + next.draft); return until ? { ...next, secondsLeft: Math.max(0, Math.round((until - Date.now()) / 1000)) } : next; },
-    amounts: async () => ({ tech: 0n, sol: 0n, registered: true }), register: step('register'), deposit: step('deposit'),
+    amounts: async () => { await stand.amounts; return { tech: 0n, sol: 0n, registered: true }; }, register: step('register'), deposit: step('deposit'),
     prepare: step('prepare', { stage: 'prepare', text: 'Your payment is prepared.' }),
     authorize: step('authorize', { stage: 'signed', text: 'Signed.' }), settle: step('settle'), withdraw: step('withdraw'),
     async cancel() {
       const over = (await ctx.read()).parts.some(part => part.phase === 'cancel');
       if (!await ctx.confirm(over ? 'Withdraw?' : 'Cancel?', over ? 'Withdraw now' : 'Cancel and withdraw', over ? undefined : 'Keep the swap')) throw Error('Nothing was cancelled.');
-      await ctx.publish('cancel', 'cancelled');
-      await step('cancel', { stage: 'cancelled', text: 'You cancelled this swap.' })();
+      if (!over) await ctx.publish('cancel', 'cancelled');
+      await step('cancel', { stage: 'cancelled', text: (over ? 'The other wallet' : 'You') + ' cancelled this swap.' })();
       return 'Withdrawal confirmed · ' + '4'.repeat(88);
     } };
 }`;
@@ -359,10 +359,10 @@ describe('room page', { concurrency: 3 }, () => {
   test('a swap shows as sent and as final while the page is still busy with it', async t => {
     const { seller } = await agreed(t), signature = '5'.repeat(88);
     await seller.page.evaluate(signature => {
-      // Sending, waiting for finality and reading the private balance are one step, which stays open here.
-      window.standIn.during = { settle: ({ progress }) => new Promise(() => {
+      // Sending the swap and waiting until it is final are one step. The step is over with the swap.
+      window.standIn.during = { settle: ({ progress }) => new Promise(over => {
         window.standIn.sent = () => progress('Submitted.', 'submitted');
-        window.standIn.final = () => progress('Finalized. Syncing private balance.', 'finalized', signature);
+        window.standIn.final = () => { progress('Finalized.', 'finalized', signature); over(); };
       }) };
     }, signature);
     await report(seller, { stage: 'seller', step: 'authorize', text: 'The SOL buyer signed. Sign the same swap now.', draft: 'one', secondsLeft: 30 });
@@ -373,11 +373,18 @@ describe('room page', { concurrency: 3 }, () => {
     assert.deepEqual((await stages(seller)).on, ['Submitted']);
     for (const id of ['signingWindow', 'advance', 'stop']) assert.equal(await seller.page.locator('#' + id).isVisible(), false, id + ' is gone');
     assert.equal(await seller.page.locator('#swapNext').textContent(), '', 'the page no longer asks for a signature');
+    // A click that has to wait for the running step is answered, not dropped without a word.
+    await press(seller, 'recheck');
+    await sees(seller, 'error', 'This page is still busy with the last step.');
 
-    await seller.page.evaluate(() => window.standIn.final());
+    await seller.page.evaluate(() => { window.standIn.amounts = new Promise(() => {}); window.standIn.final(); });
     await sees(seller, 'receipt', 'Swap finalized on Devnet');
     await sees(seller, 'receiptRows', signature);
     assert.deepEqual((await stages(seller)).on, []);
+    await seller.page.waitForFunction(() => !document.getElementById('error').textContent);
+    // The privacy service can take a minute to show the new balance. The withdrawal starts all the same.
+    await press(seller, 'withdraw');
+    await sees(seller, 'withdrawStatus', 'withdraw ran');
   });
 
   test('either side can stop a swap that has not settled, and the other side learns it', async t => {
@@ -395,7 +402,8 @@ describe('room page', { concurrency: 3 }, () => {
     await press(seller, 'depositYes');
     await sees(seller, 'cancelStatus', 'Withdrawal confirmed');
     await sees(seller, 'outcome', 'Swap cancelled.');
-    await sees(seller, 'detail', 'Nothing was exchanged.');
+    await sees(seller, 'detail', 'Nothing was exchanged. Your deposit is back in your public wallet.');
+    assert.equal(await seller.page.locator('#cancelSwap').isVisible(), false, 'nothing is left to take back');
 
     await report(buyer, { stage: 'cancelled', text: 'The other wallet cancelled this swap.' });
     await sees(buyer, 'outcome', 'Swap cancelled.');
@@ -411,8 +419,17 @@ describe('room page', { concurrency: 3 }, () => {
     await press(buyer, 'depositYes');
     await sees(buyer, 'cancelStatus', 'Withdrawal confirmed');
     assert.equal(await ran(buyer), 'register deposit prepare cancel');
+    await sees(buyer, 'detail', 'Your deposit is back in your public wallet.');
+    assert.equal(await buyer.page.locator('#cancelSwap').isVisible(), false, 'nothing is left to take back');
 
-    // Later, or in another tab: the room says so before anyone connects a wallet to settle.
+    // After a reload the room says so before anyone connects a wallet to settle.
+    await seller.page.reload();
+    await sees(seller, 'outcome', 'Swap cancelled.');
+    await sees(seller, 'detail', 'Your deposit is back in your public wallet.');
+    for (const id of ['advance', 'stop']) assert.equal(await seller.page.locator('#' + id).isVisible(), false, id + ' is gone');
+
+    // Another browser does not know about the withdrawal, so it still offers one.
+    await seller.page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('opal-returned:')).forEach(key => localStorage.removeItem(key)));
     await seller.page.reload();
     await sees(seller, 'outcome', 'Swap cancelled.');
     assert.equal(await seller.page.locator('#advance').isVisible(), false, 'nobody is asked to pay into a cancelled swap');

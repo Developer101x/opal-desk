@@ -100,7 +100,8 @@ async function api(action,extra={}){
   return result;
 }
 async function perform(fn){
-  if(busy)return;
+  // One step at a time. The message goes away when the running step is done.
+  if(busy){byId('error').textContent='This page is still busy with the last step. Try again in a moment.';return;}
   busy=true;
   try{await fn();byId('error').textContent='';}
   catch(e){byId('error').textContent=e.message;}
@@ -355,7 +356,7 @@ function paint(){
   let outcome,detail,tone='wait';
   if(cancelled()){
     outcome='Swap cancelled.';tone='stop';
-    detail='Nothing was exchanged. If you deposited for it, you can take that back below. To trade, open a new room.';
+    detail='Nothing was exchanged. '+(returned()?'Your deposit is back in your public wallet.':'If you deposited for it, you can take that back below.')+' To trade, open a new room.';
   }else if(latest.accepted){
     outcome='Offer accepted.';tone='good';
     detail='Agreed: '+total+' in total for '+block+' ('+unit+'). The terms are locked. No payment has moved yet. Next: settle below.';
@@ -501,12 +502,16 @@ let swapStage='';  // what the connected settlement session says; empty before a
 // One side ended the accepted swap. The session reads that from the room itself. Before a wallet is
 // connected the room service says it, so nobody starts paying into a cancelled swap.
 const cancelled=()=>swapStage?swapStage==='cancelled':!!latest?.cancelled&&settleAt<5;
+// This browser took the deposit of a cancelled swap back, so nothing is left to do in the room.
+const returnedKey=()=>'opal-returned:'+id;
+const returned=()=>{try{return !!localStorage.getItem(returnedKey());}catch{return false;}};
 function paintStop(){
-  const over=cancelled();
-  show('stop',over||!!session&&!!swapStage&&!['submitted','finalized'].includes(swapStage));
-  byId('stopTitle').textContent=over?'Take my deposit back':'Stop this swap';
+  const over=cancelled(),back=over&&returned();
+  show('stop',back?!!byId('cancelStatus').textContent:over||!!session&&!!swapStage&&!['submitted','finalized'].includes(swapStage));
+  byId('stopTitle').textContent=back?'Your deposit is back':over?'Take my deposit back':'Stop this swap';
+  show('cancelSwap',!back);show('stopHint',!back);
   byId('cancelSwap').textContent=over?'Take my deposit back':'Cancel and take my deposit back';
-  byId('stopHint').textContent=(over?'What you deposited is in your private balance. This':'Ends the swap for both sides. You can do this until you sign the swap, and again if the time to sign passes. It also')
+  byId('stopHint').textContent=(over?'What you deposited stays in your private balance until you take it back or use it in another room. This':'Ends the swap for both sides. You can do this until you sign the swap, and again if the time to sign passes. It also')
     +' sends your private balance back to your public wallet, after you confirm the amount. That transfer is visible on-chain.';
   if(!over)return;
   byId('stop').open=true;
@@ -581,7 +586,7 @@ byId('withdraw').onclick=async()=>{
   const note=byId('withdrawStatus');
   await perform(async()=>{
     if(!session)await bind();
-    note.textContent='Preparing the withdrawal. Your wallet will ask you to approve one transaction. This can take about 20 seconds.';
+    note.textContent='Reading your private balance. Right after a swap this can take up to a minute. Then confirm the amount on this page and approve one transaction in your wallet.';
     try{note.textContent=await session.withdraw();}catch(error){note.textContent='';throw error;}
   });
   readPublic();readPrivate().then(()=>showReceipt());
@@ -593,6 +598,7 @@ byId('cancelSwap').onclick=async()=>{
     if(!session)await bind();
     note.textContent='Reading your private balance. Confirm the amount on this page, then approve the withdrawal in your wallet.';
     try{note.textContent=await session.cancel();}catch(error){note.textContent='';throw error;}
+    if(note.textContent.startsWith('Withdrawal confirmed')){try{localStorage.setItem(returnedKey(),'1');}catch{}paint();}
   });
   guide?.after();
 };

@@ -233,7 +233,8 @@ async function openSession(ctx){
      insist(amount,'Your private '+symbol+' balance is empty. Nothing to withdraw.');
      await confirmed('Withdraw '+back+'? '+visible,'Withdraw now');
    }else await confirmed('Cancel this swap'+(amount?' and withdraw '+back:'')+'? It ends for both sides and cannot be resumed in this room. '+(amount?visible:'Your private '+symbol+' balance is empty, so there is nothing to withdraw.'),amount?'Cancel and withdraw':'Cancel the swap','Keep the swap');
-   await publish('cancel','cancelled');
+   // Whoever ends the swap tells the room. The other side only takes its own deposit back.
+   if(!over)await publish('cancel','cancelled');
    return amount?takeOut(asset,amount):'Swap cancelled. There was no private '+symbol+' to withdraw.';
  }
  async function takeOut(out,amount){
@@ -241,15 +242,18 @@ async function openSession(ctx){
    const tx=await buildWithdrawalTransaction({client,wallet,keys,feePayer:me,recipient:me,asset:out,amount,approve:approveWithdrawal({owner:me,asset:out,amount})});
    return submitOwn(tx,'Withdrawal');
  }
- let local,receipt;
+ let local,settledSlot;
+ // Reads the private balance again. Until the privacy indexer has reached the block of this room's
+ // swap, it still knows the balance from before, so that block is asked for once there is one.
+ const sync=(slot=settledSlot)=>syncWallet({wallet,keys,client,config:slot?{requireSlot:BigInt(slot)}:{}});
  async function balance(slot){
-   await syncWallet({wallet,keys,client,config:slot?{requireSlot:slot}:{}});
+   await sync(slot);
    const list=getPrivateTokenBalances(wallet),amount=a=>list.find(x=>x.mint===a)?.amount||0n;
    return String(Number(amount(mint))/10**places)+' '+token+' · '+String(Number(amount(SOL_MINT))/1e9)+' '+net.solSymbol;
  }
  // This wallet's own private balances in base units, for the room's balance panel.
  async function amounts(){
-   await syncWallet({wallet,keys,client,config:{}});
+   await sync();
    const list=getPrivateTokenBalances(wallet),amount=a=>list.find(x=>x.mint===a)?.amount||0n;
    return {tech:amount(mint),sol:amount(SOL_MINT),registered:await identity(me)};
  }
@@ -432,9 +436,9 @@ async function openSession(ctx){
    for(let i=0;i<48;i++){
      const [status]=await statuses([sig],i%8===0);
      insist(!status?.err,net.short+' rejected the transaction');if(status?.confirmationStatus==='finalized'){
-       receipt=sig;ctx.progress('Finalized · '+sig+' · Syncing private balance…','finalized',sig);
-       for(let attempt=0;;attempt++){try{return 'Finalized · '+sig+' · Private balance: '+await balance(status.slot);}
-         catch(error){if(attempt>=4)return 'Finalized · '+sig+' · The swap is final. Your private balance is still syncing and will appear here shortly.';await new Promise(r=>setTimeout(r,1500));}}}
+       // The page reads the private balance next. That can take a minute, and nothing waits for it.
+       settledSlot=status.slot;ctx.progress('Finalized · '+sig,'finalized',sig);return 'Finalized · '+sig;
+     }
      if(!status&&i%8===7)insist(!await lapsed(lifetime),isSeller?expiredSeller:expiredBuyer);
      await new Promise(resolve=>setTimeout(resolve,1500));
    }
@@ -447,10 +451,10 @@ async function openSession(ctx){
    const {landed,current,dead,now}=seen;
    if(landed?.status.err)return {stage:'rejected',signature:landed.id,text:net.short+' rejected this room’s swap. Nothing was exchanged. Open a new room to trade.'};
    if(landed){
-     const final=landed.status.confirmationStatus==='finalized';
+     const final=landed.status.confirmationStatus==='finalized';if(final)settledSlot=landed.status.slot;
      return {step:'settle',done:final,stage:final?'finalized':'submitted',signature:landed.id,text:'This room’s swap is '+(final?'finalized':'submitted')+' on '+net.short+'. Confirm to verify it and show your private balance.'};
    }
-   if(cancelled(state)&&!committed(seen))return {stage:'cancelled',text:(part(state,role,'cancel')?'You cancelled this swap.':'The other wallet cancelled this swap.')+' Nothing was exchanged. A deposit stays in your private balance until you take it back or use it in another room.'};
+   if(cancelled(state)&&!committed(seen))return {stage:'cancelled',text:(part(state,role,'cancel')?'You cancelled this swap.':'The other wallet cancelled this swap.')+' Nothing was exchanged.'};
    if(dead)return isSeller?{stage:'buyer',text:expiredSeller}:{stage:'buyer',step:'authorize',text:expiredBuyer+' In it '+exchange};
    if(current){
      // Which draft is open and how long it can still settle. The page counts down between two checks.
