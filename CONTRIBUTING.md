@@ -38,6 +38,7 @@ python3 -I scripts/check-links.py
 node scripts/check-site.mjs
 python3 -I scripts/check-doc-messages.py
 python3 -I scripts/check-env.py
+python3 -I scripts/check-release.py
 ```
 
 `npm run build` rewrites `public/devnet-room.mjs`. Commit it when anything under `settlement/` changed. CI fails if the committed bundle does not match its source.

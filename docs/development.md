@@ -130,7 +130,7 @@ Two more workflows need the network, so they are not part of CI. Each opens one 
 ## Releases
 
 1. Move the *Unreleased* entries in `CHANGELOG.md` under a new version and date.
-2. Set the same version in `versions.json`.
+2. Set the same version in `versions.json`. `python3 -I scripts/check-release.py` fails, here and in CI, while the two disagree or the privacy SDK named there is not the one pinned in `settlement/package.json`.
 3. Tag the commit `vX.Y.Z` on `main` after CI passes.
 
 The branch `mainnet-team-test` is a test build with the code lock switched on for two team wallets. It must never be merged into `main`, and CI on `main` would fail if it were.

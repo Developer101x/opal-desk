@@ -4,7 +4,9 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- CI now checks that the version numbers agree: `versions.json`, the newest release in this file, and the pinned privacy SDK.
 
 ## [0.5.0] - 2026-12-24
 
