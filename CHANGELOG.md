@@ -6,6 +6,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Added
 
+- The security review brief now covers the keyed RPC forwarder, the network script the room page loads first, and the timer worker. They had been left out of its scope table. CI fails when a file that runs for a trader is missing from it.
 - CI now checks that the version numbers agree: `versions.json`, the newest release in this file, and the pinned privacy SDK.
 
 ## [0.5.0] - 2026-12-24

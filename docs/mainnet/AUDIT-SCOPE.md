@@ -8,19 +8,20 @@ Two wallets agree on a fixed token amount for a total in SOL, inside a quote roo
 
 ## In scope
 
-About 1,960 lines at the commit under review (line counts as of 16 December 2026).
+About 2,740 lines at the commit under review (line counts as of 26 December 2026). `python3 -I scripts/check-audit-scope.py` prints the current count per file. CI runs it and fails when a file that runs for a trader is missing from this table.
 
 | Area | Files | Lines | Focus |
 | --- | --- | --- | --- |
 | Swap construction | `settlement/swap.mjs` | 49 | Checks each leg's output against recipient, mint, amount and tree. Only the signer-authorized circuit is allowed. No public transfers or program data can be injected. |
 | Joint signing | `public/settlement-signatures.mjs` | 37 | Exactly two signers, buyer in slot 0. Each signature is verified over the locally compiled message. A peer cannot substitute message bytes. |
-| Browser settlement | `settlement/browser-room.mjs` with `withdrawal.mjs`, `signing-window.mjs`, `patient-fetch.mjs` and `refusal.mjs` (bundled to `public/devnet-room.mjs`) | 600 | Key derivation, including the HKDF fallback for wallets that won't sign the Rings derivation message. The relay session key. Checks on what a wallet may change in a transaction. Deposit, prepare, sign, settle, cancel and withdraw flows. Draft rounds and blockhash expiry. Resume state in `localStorage`. |
+| Browser settlement | `settlement/browser-room.mjs` with `withdrawal.mjs`, `signing-window.mjs`, `patient-fetch.mjs` and `refusal.mjs` (bundled to `public/devnet-room.mjs`) | 603 | Key derivation, including the HKDF fallback for wallets that won't sign the Rings derivation message. The relay session key. Checks on what a wallet may change in a transaction. Deposit, prepare, sign, settle, cancel and withdraw flows. Draft rounds and blockhash expiry. Resume state in `localStorage`. |
 | Free test tokens | `settlement/test-tokens.mjs` | 55 | Devnet only. Builds one transaction that the wallet of the visitor alone signs. Must refuse on mainnet. |
 | Private payment helper | `settlement/private-wallet.mjs` | 53 | Selecting inputs and proving a payment outside the browser. |
-| Network selection | `settlement/network.mjs`, `api/_network.py` | 190 | Mainnet locks. Domain separation of all signed messages. No way to mix networks between the page, the bundle and the service. |
+| Network selection | `settlement/network.mjs`, `api/_network.py`, `api/network.py` | 226 | The page loads `api/network.py` as a script before its own: it may only ever answer with the network name and the time of the service. Mainnet locks. Domain separation of all signed messages. No way to mix networks between the page, the bundle and the service. |
 | Room service | `api/rooms.py` | 520 | Capability tokens, wallet-signed actions, quote revisions and acceptance, offer claiming, swap-part storage and conflict rules, cancellation, settled-swap verification. Data stored and logged. |
-| Privacy relay | `api/devnet.py`, `api/_keys.py` | 175 | Refusal of small-order keys. Request authentication (room credential, wallet grant, session key), route allowlist, replay window and the per-wallet request budget, size limits, no open proxying of the Helius key, redirect handling. |
-| Room page | `public/room.js`, `public/wallet.js`, `public/amounts.js` | 875 | Amount parsing and units. What is shown before each signature, compared with what is signed. Invite-link fragment handling. Network label. Content-Security-Policy in `desk.html`. |
+| Privacy relay | `api/devnet.py`, `api/_keys.py` | 181 | Refusal of small-order keys. Request authentication (room credential, wallet grant, session key), route allowlist, replay window and the per-wallet request budget, size limits, no open proxying of the Helius key, redirect handling. |
+| Keyed RPC | `api/rpc.py` | 92 | Shut on Devnet. Method allowlist, one call per request, size limit, same-origin check, no redirects. The Helius key must not reach the browser or an error message, and the forwarder must not become an open proxy. |
+| Room page | `public/room.js`, `public/wallet.js`, `public/amounts.js`, `public/tick.js` | 921 | Amount parsing and units. What is shown before each signature, compared with what is signed. Invite-link fragment handling. Network label. Content-Security-Policy in `desk.html`. |
 
 ## Questions we want answered
 

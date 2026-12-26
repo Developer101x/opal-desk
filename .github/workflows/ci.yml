@@ -130,6 +130,8 @@ jobs:
         run: python3 -I scripts/check-links.py
       - name: Messages quoted in the troubleshooting guide still exist
         run: python3 -I scripts/check-doc-messages.py
+      - name: Review scope names every file that runs for a trader
+        run: python3 -I scripts/check-audit-scope.py
       - name: Version numbers agree
         run: python3 -I scripts/check-release.py
       - name: Environment variables match the docs
