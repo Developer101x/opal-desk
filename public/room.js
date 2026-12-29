@@ -100,7 +100,7 @@ async function decrypt(part,value){
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:ascii.encode(id+part)},key,bytes.slice(12))));
 }
 // A room is gone 24 hours after it was opened. A page that is still open says so and stops asking.
-const CLOSED='This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened. What you paid in or received stays in your private balance.';
+const CLOSED='This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened, and a public offer goes to another wallet when its taker sends no offer for ten minutes. What you paid in or received stays in your private balance.';
 let closed=false;
 function refusal(response,result,otherwise){
   if(response.status===403&&result.error==='Room unavailable.')closed=true;
@@ -510,7 +510,7 @@ if(!location.hash && /^[a-f0-9]{32}$/.test(offerId||'')){
    if(!found||qty.error){byId('heading').textContent='This offer is no longer open.';byId('lead').textContent='Another wallet took it, or the room closed after 24 hours. No funds moved. Open your own room or pick another offer.';show('claimOffer',false);show('claimButton',false);show('createHint',false);claimGone=true;return;}
    const buys=found.side==='Sell';
    byId('heading').textContent='You would '+(buys?'buy ':'sell ')+tech(qty.units)+'.';
-   byId('lead').textContent='This is a public request on Solana '+NET.short+'. The '+(buys?'seller':'buyer')+' waits for one total in SOL for the whole block. Taking it gives your wallet the only seat in this room. It moves no funds.';
+   byId('lead').textContent='This is a public request on Solana '+NET.short+'. The '+(buys?'seller':'buyer')+' waits for one total in SOL for the whole block. Taking it gives your wallet the only seat in this room. It moves no funds. Send your total within ten minutes, or the request opens to other wallets again.';
  }).catch(()=>{});
  byId('claimButton').onclick=()=>perform(async()=>{
    needWallet();

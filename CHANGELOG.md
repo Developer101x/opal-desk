@@ -13,6 +13,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 
 ### Fixed
 
+- A public offer goes back on the board when its taker walks away. Before, the first wallet to take an offer kept it for the rest of its 24 hours, so one wallet could take every offer and leave the board empty. Now another wallet can take it once nothing is agreed, no offer of the taker waits for a decision, and the taker has sent nothing for ten minutes. The room page and the guide say so.
 - Home page: the statement that lights up word by word is readable before it lights up. The unlit words were too pale to read.
 
 ## [0.5.0] - 2026-12-24

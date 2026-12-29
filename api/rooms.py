@@ -238,13 +238,22 @@ def refuse_if_paused(db):
         raise Problem(503, PAUSED_MESSAGE)
 
 
+# A taker who walks away must not keep a public offer off the board for the rest of its day. A taken
+# offer is open to another wallet again when it was not agreed, has no offer of its taker waiting for
+# a decision, and its taker neither took it nor sent an offer in the last ten minutes.
+CLAIM_HOLD = "10 minutes"
+ABANDONED = """(o.claimed AND NOT COALESCE(r.accepted,false)
+    AND COALESCE(o.claimed_at,'-infinity') < now()-interval '%s'
+    AND (r.deadline IS NULL OR r.deadline <= now() OR COALESCE(r.declined = r.revision,false)))""" % CLAIM_HOLD
+
+
 def run(db, data, auth, host):
     action = data.get("action")
     if action == "offers":
         if paused(db):
             return {"offers": [], "paused": True}
         rows = db.execute("""SELECT o.room,o.side,o.qty,o.coin FROM opal_offers o
-            JOIN opal_rooms r ON r.id=o.room WHERE r.expires>now() AND o.claimed=false
+            JOIN opal_rooms r ON r.id=o.room WHERE r.expires>now() AND (o.claimed=false OR """ + ABANDONED + """)
             ORDER BY r.expires DESC LIMIT 100""").fetchall()
         return {"offers":rows}
     if action == "settled":
@@ -264,14 +273,19 @@ def run(db, data, auth, host):
             raise Problem(403,"Missing claimant credential.")
         guest = hashlib.sha256(auth[7:].encode()).hexdigest()
         trader = verified_wallet(data,host,guest)
-        offer = db.execute("""SELECT o.*,s.creator,s.trader,r.guest_hash FROM opal_offers o
+        offer = db.execute("""SELECT o.*,s.creator,s.trader,r.guest_hash,""" + ABANDONED + """ AS abandoned FROM opal_offers o
             JOIN opal_rooms r ON o.room=r.id JOIN opal_signers s ON s.room=r.id
             WHERE r.id=%s AND r.expires>now() FOR UPDATE""",(room,)).fetchone()
         if not offer or trader==offer["creator"]:
             raise Problem(403,"A separate wallet must take an open offer.")
         if offer["claimed"] and (guest!=offer["guest_hash"] or trader!=offer["trader"]):
-            raise Problem(409,"Another trader already took this offer.")
-        db.execute("UPDATE opal_offers SET claimed=true WHERE room=%s",(room,))
+            if not offer["abandoned"]:
+                raise Problem(409,"Another trader already took this offer.")
+            # The seat changes hands. Whatever the trader who left had offered goes with them, under
+            # a new revision, so a tab that still shows it can decide nothing.
+            db.execute("""UPDATE opal_rooms SET quote=NULL, deadline=NULL, declined=NULL,
+                revision=revision+1 WHERE id=%s""",(room,))
+        db.execute("UPDATE opal_offers SET claimed=true, claimed_at=now() WHERE room=%s",(room,))
         db.execute("UPDATE opal_signers SET trader=%s WHERE room=%s",(trader,room))
         db.execute("UPDATE opal_rooms SET guest_hash=%s WHERE id=%s",(guest,room))
         return {"key":offer["room_key"]}
@@ -341,6 +355,8 @@ def run(db, data, auth, host):
             if trader == signers["creator"] or signers["trader"] not in (None,trader):
                 raise Problem(403, "Use the original, separate trader wallet.")
             db.execute("UPDATE opal_signers SET trader=%s WHERE room=%s", (trader,room))
+        # An offer from the taker of a public offer shows that they are still there.
+        db.execute("UPDATE opal_offers SET claimed_at=now() WHERE room=%s AND claimed", (room,))
         db.execute("""UPDATE opal_rooms SET quote=%s, deadline=now()+interval '5 minutes',
             revision=revision+1, declined=NULL WHERE id=%s""", (quote, room))
         return {"quoted": True, "revision": row["revision"] + 1}
@@ -449,6 +465,7 @@ CREATE TABLE IF NOT EXISTS opal_offers(room text PRIMARY KEY
     REFERENCES opal_rooms(id) ON DELETE CASCADE, side text NOT NULL, qty text NOT NULL,
     room_key text NOT NULL, claimed boolean NOT NULL DEFAULT false);
 ALTER TABLE opal_offers ADD COLUMN IF NOT EXISTS coin text NOT NULL DEFAULT 'tech';
+ALTER TABLE opal_offers ADD COLUMN IF NOT EXISTS claimed_at timestamptz;
 CREATE TABLE IF NOT EXISTS opal_swap_parts(room text REFERENCES opal_rooms(id) ON DELETE CASCADE,
     role text NOT NULL, phase text NOT NULL, payload text NOT NULL, PRIMARY KEY(room,role,phase));
 CREATE TABLE IF NOT EXISTS opal_settled(signature text PRIMARY KEY,
@@ -457,7 +474,7 @@ CREATE TABLE IF NOT EXISTS opal_service_flags(name text PRIMARY KEY,
     enabled boolean NOT NULL DEFAULT false, note text, updated timestamptz NOT NULL DEFAULT now());
 """
 # The newest column of each table: when these exist, there is nothing to do.
-COLUMNS = {"opal_rooms.revision", "opal_rooms.declined", "opal_signers.trader", "opal_offers.coin",
+COLUMNS = {"opal_rooms.revision", "opal_rooms.declined", "opal_signers.trader", "opal_offers.coin", "opal_offers.claimed_at",
            "opal_swap_parts.payload", "opal_settled.settled", "opal_service_flags.enabled"}
 MIGRATED = False
 

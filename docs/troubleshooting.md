@@ -15,7 +15,7 @@ Opal Desk is a Solana Devnet preview with test tokens.
 
 The part after `#` is the room key. Some chat apps cut it off or break the link across lines. Ask the other person to send it again, and copy the whole link.
 
-> This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened. What you paid in or received stays in your private balance.
+> This room is closed or the link is not valid any more. Rooms close 24 hours after they are opened, and a public offer goes to another wallet when its taker sends no offer for ten minutes. What you paid in or received stays in your private balance.
 
 Open a new room. If you had already deposited for this room, your deposit is still in your private balance and you can use it in the next room.
 
