@@ -367,7 +367,7 @@ describe('room page', { concurrency: 3 }, () => {
     await visitor.page.goto(site.origin + '/desk.html#' + 'a'.repeat(32) + '.' + 'b'.repeat(64));
     await sees(visitor, 'error', 'This link is incomplete.');
     await visitor.page.goto(site.origin + '/desk.html?closed#' + ['a'.repeat(32), 'b'.repeat(64), 'A'.repeat(43)].join('.'));
-    await sees(visitor, 'error', 'Rooms close 24 hours after they are opened. What you paid in or received stays in your private balance.');
+    await sees(visitor, 'error', 'Rooms close 24 hours after they are opened, and a public offer goes to another wallet when its taker sends no offer for ten minutes. What you paid in or received stays in your private balance.');
     assert.deepEqual(visitor.trouble.splice(0), ['Console: Failed to load resource: the server responded with a status of 403 (Forbidden)']);
   });
 

@@ -65,7 +65,7 @@ These need no credential.
 
 ### `offers`
 
-Open public offers, newest room first, at most 100.
+Open public offers, newest room first, at most 100. A taken offer is listed again when its taker walked away (see `claim`).
 
 ```json
 {"offers": [{"room": "…", "side": "Sell", "qty": "1000", "coin": "tech"}]}
@@ -103,6 +103,8 @@ Answers `{"created": true}`. 409 if the id is taken. 400 if the coin has no conf
 Takes an open public offer. Sent with the claimant's own new secret as the bearer credential and signed by the claimant's wallet. Signed payload: the SHA-256 of that secret, in hex.
 
 Answers `{"key": "<room key>"}`. The claimant becomes the guest. The creator's wallet cannot take its own offer (403). A second trader gets 409 `Another trader already took this offer.` The first claimant can repeat the call and gets the key again.
+
+A taker who walks away does not keep the offer. Once nothing is agreed, no offer of the taker waits for a decision, and ten minutes have passed since the taker took the offer or last sent one, the offer is listed again and another wallet can claim it. The room then starts a new revision without a quote, and the earlier taker's credential stops working (403 `Room unavailable.`).
 
 ## Inside a room
 

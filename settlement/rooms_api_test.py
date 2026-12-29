@@ -118,6 +118,42 @@ def public_quantities_are_checked_exactly():
     assert listed("1000") == 200 and listed("0.000001") == 200
     assert listed("0") == 400 and listed("0.000000") == 400 and listed("0.0000001") == 400 and listed("1,000") == 400 and listed("1e3") == 400
 
+def offered():
+    r = type("Offer", (), {})(); r.id = secrets.token_hex(16); r.owner_token = secrets.token_hex(32); r.owner = Wallet(); r.key = secrets.token_urlsafe(32)
+    g, terms = secrets.token_hex(32), blob()
+    assert call("create", r.id, owner=sha(r.owner_token), guest=sha(g), terms=terms, public=True, side="Sell", qty="1000", roomKey=r.key,
+                **r.owner.proof(r.id, "create", terms + sha(r.owner_token) + sha(g) + "|public|Sell|1000|" + r.key))[0] == 200
+    return r
+def claim(r, wallet, token): return call("claim", r.id, token, **wallet.proof(r.id, "claim", sha(token)))
+listed = lambda r: any(o["room"] == r.id for o in call("offers", "0" * 32)[1]["offers"])
+def idle(r, minutes=11):
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db: db.execute("UPDATE opal_offers SET claimed_at=now()-make_interval(mins => %s) WHERE room=%s", (minutes, r.id))
+
+@case
+def a_taken_offer_leaves_the_board_and_keeps_its_one_trader():
+    r = offered(); assert listed(r)
+    first, first_token, second, second_token = Wallet(), secrets.token_hex(32), Wallet(), secrets.token_hex(32)
+    assert claim(r, r.owner, secrets.token_hex(32))[0] == 403, "the creator cannot take its own offer"
+    assert claim(r, first, first_token) == (200, {"key": r.key}) and not listed(r)
+    assert claim(r, first, first_token) == (200, {"key": r.key}), "the first claimant gets the key again"
+    assert claim(r, second, second_token)[0] == 409, "a taken offer stays with its trader"
+    idle(r, 9); assert not listed(r) and claim(r, second, second_token)[0] == 409, "and for ten minutes nobody else gets it"
+
+@case
+def an_offer_whose_taker_walked_away_goes_back_on_the_board():
+    r = offered(); gone, gone_token, next_, next_token = Wallet(), secrets.token_hex(32), Wallet(), secrets.token_hex(32)
+    assert claim(r, gone, gone_token)[0] == 200
+    q = blob(); assert call("quote", r.id, gone_token, quote=q, **gone.proof(r.id, "quote", q))[0] == 200
+    idle(r); assert not listed(r) and claim(r, next_, next_token)[0] == 409, "an offer that waits for the seller's decision keeps its trader"
+    expire(r); idle(r); assert listed(r), "ten minutes without an open offer from the taker: listed again"
+    assert claim(r, next_, next_token) == (200, {"key": r.key}) and not listed(r)
+    assert call("read", r.id, gone_token)[0] == 403, "the trader who left has no seat any more"
+    seen = read(r, r.owner_token); assert seen["quote"] is None and seen["revision"] == 2 and seen["seated"], "the old offer went with its trader"
+    assert decide(r, "accept", q, 1)[0] == 409, "and can no longer be accepted"
+    q2 = blob(); assert call("quote", r.id, next_token, quote=q2, **next_.proof(r.id, "quote", q2)) == (200, {"quoted": True, "revision": 3})
+    assert decide(r, "accept", q2, 3)[0] == 200
+    idle(r); assert not listed(r) and claim(r, Wallet(), secrets.token_hex(32))[0] == 409, "an agreed swap is never given to someone else"
+
 @case
 def a_cancelled_swap_takes_no_more_parts_from_either_side():
     r = room(); q, _ = quote(r)
