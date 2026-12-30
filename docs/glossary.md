@@ -4,7 +4,7 @@
 
 **Room.** The private space where two wallets agree on a block. A room has one seller and one buyer.
 
-**Seat.** One of the two places in a room: the owner, who created it, and the guest, who was invited or took the offer. Each seat is a secret that only its browser holds. The room service keeps a hash of it ([room service reference](api.md#credentials)).
+**Seat.** One of the two places in a room: the owner, who created it, and the guest, who was invited or took the offer. Each seat is a secret that only its browser holds. The room service keeps a hash of it ([service reference](api.md#credentials)).
 
 **Invitation link.** A link to an invite-only room. The part after `#` is the room key. Anyone holding the full link can read the quote.
 

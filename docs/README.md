@@ -12,7 +12,7 @@ Opal Desk is a Solana Devnet preview with test tokens. Mainnet is locked.
 ## Work on it
 
 - [Development](development.md): local setup, tests, the room service, the Devnet key
-- [Room service reference](api.md): every action of `api/rooms.py`, its fields, signatures and answers
+- [Service reference](api.md): every action of `api/rooms.py`, its fields, signatures and answers, and the same for the relay, the RPC forwarder and the network script
 - [Contributing](../CONTRIBUTING.md) and [AGENTS.md](../AGENTS.md)
 - [Changelog](../CHANGELOG.md) and [versions.json](../versions.json)
 

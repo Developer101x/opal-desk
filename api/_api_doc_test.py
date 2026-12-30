@@ -69,3 +69,53 @@ def test_the_signed_message_starts_with_the_devnet_quote_domain():
     domain = re.search(r'"quote_domain": "([^"]*Devnet[^"]*)"', read("api/_network.py")).group(1)
     assert "```\n" + domain + "\n<host of the service>\n<room id>\n<action>\n<wallet>\n<timestamp>\n" in DOC
     assert 'message = "\\n".join([active_network()["quote_domain"],host,data["id"],' in CODE
+
+
+RELAY = read("api/devnet.py")
+RPC = read("api/rpc.py")
+NETWORK = read("api/_network.py")
+OTHERS = DOC.split("## The other functions", 1)[1]
+
+
+def test_the_relay_routes_are_the_ones_the_relay_forwards():
+    reads = set(re.findall(r'"([A-Za-z]+)"', re.search(r"READS = \{([^}]*)\}", RELAY).group(1)))
+    row = OTHERS.split("| Route | Upstream method | What it is |", 1)[1].split("\n\n", 1)[0]
+    assert set(re.findall(r"`(get[A-Za-z]+)`", row)) == reads
+    assert "`attestation`" in row and "`prove/…`" in row
+    assert 'route == "attestation" and verb == "GET"' in RELAY and "prove/" in RELAY
+
+
+def test_the_relay_headers_are_the_ones_the_relay_reads():
+    read_by_code = set(re.findall(r'"(X-Opal-[A-Za-z]+)"', RELAY))
+    assert read_by_code == set(re.findall(r"`(X-Opal-[A-Za-z]+)`", OTHERS))
+
+
+def test_the_relay_messages_and_limits_are_the_ones_in_the_code():
+    domain = re.search(r'"relay_domain": "(opal-devnet[^"]*)"', NETWORK).group(1)
+    grant = re.search(r'"relay_grant": "([^"]*Devnet[^"]*)"', NETWORK).group(1)
+    assert "```\n<room id>\n" + domain + "\n<X-Opal-Time>\n<upstream method>\n<route>\n" in OTHERS
+    assert "```\n" + grant + "\n<room id>\n<wallet address>\n<session key, hex>\n<expiry, Unix seconds>\n```" in OTHERS
+    assert 'msg = "\\n".join((net["relay_domain"], stamp, verb, route, nonce, hashlib.sha256(body).hexdigest()))' in RELAY
+    assert 'grant = "\\n".join((net["relay_grant"], room, owner, session, expires))' in RELAY
+    assert "> 60 or not 0 <= size <= 1000000" in RELAY and "within 60 seconds" in OTHERS and "1,000,000 bytes" in OTHERS
+    assert "<= 3700" in RELAY and "3,700 seconds" in OTHERS
+    assert '"relay_requests_per_minute": 600' in NETWORK and "600 requests a minute" in OTHERS
+    table = OTHERS.split("| Status | Meaning |", 1)[1].split("\n\n", 1)[0]
+    sent = set(re.findall(r"send_(?:error|response)\((\d{3})\)", RELAY))
+    assert set(re.findall(r"^\| (\d{3}) \|", table, re.M)) == sent
+
+
+def test_the_rpc_methods_are_the_allowlist():
+    allowed = set(re.findall(r'"([A-Za-z]+)"', re.search(r"METHODS = frozenset\(\{([^}]*)\}\)", RPC).group(1)))
+    section = OTHERS.split("### The RPC forwarder", 1)[1].split("###", 1)[0]
+    listed = set(re.findall(r"`([a-z][A-Za-z]+)`", section)) - {"POST"}
+    assert listed == allowed
+    assert "MAX_BODY = 64 * 1024" in RPC and "64 KiB" in section
+    assert "404" in section and "reply(404" in RPC
+
+
+def test_the_network_script_sets_the_two_values_named():
+    script = read("api/network.py")
+    names = set(re.findall(r"window\.(OPAL_[A-Z]+)=", script))
+    section = OTHERS.split("### The network script", 1)[1]
+    assert names == set(re.findall(r"`window\.(OPAL_[A-Z]+)`", section)) == {"OPAL_NETWORK", "OPAL_SKEW"}

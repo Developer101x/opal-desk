@@ -8,7 +8,7 @@
 - [Privacy model](docs/privacy.md): who can see what, and why
 - [Troubleshooting](docs/troubleshooting.md): the room's messages and what to do about each
 - [Development](docs/development.md): local setup, tests, the room service
-- [Room service reference](docs/api.md): actions, fields, wallet signatures and answers of the room service
+- [Service reference](docs/api.md): actions, fields, wallet signatures and answers of the room service, the relay and the RPC forwarder
 - [Security](SECURITY.md): how to report a vulnerability, scope
 - [versions.json](versions.json): current component versions and network
 - [Changelog](CHANGELOG.md)

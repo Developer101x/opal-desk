@@ -1,6 +1,6 @@
-# Room service reference
+# Service reference
 
-What `api/rooms.py` accepts and answers. The room page is its only client today. This page is for people who read the code, test it or review it. It describes the Devnet preview. Mainnet is locked.
+What `api/rooms.py` accepts and answers, and at the end the same for [the relay, the RPC forwarder and the network script](#the-other-functions). The room page is their only client today. This page is for people who read the code, test it or review it. It describes the Devnet preview. Mainnet is locked.
 
 Related: [architecture](architecture.md) for how the service fits in, [privacy model](privacy.md) for what it can see, [troubleshooting](troubleshooting.md) for the messages a trader sees.
 
@@ -168,3 +168,80 @@ Only after an acceptance. Takes `signatures`, up to 20 transaction signatures se
 ## While the service is paused
 
 The kill switch ([runbook](mainnet/RUNBOOK.md)) refuses `create`, `claim`, `quote`, `accept` and every `swap_publish` phase except `cancel` with 503. `read`, `decline`, the `cancel` phase, `swap_read` and the chain lookups keep working, so a trader can always see the room and take a deposit back.
+
+## The other functions
+
+Three more functions are deployed next to the room service. They keep no room state.
+
+### The relay: `/api/devnet`
+
+Passes a wallet's requests on to Solana Privacy Rings, so the provider's key stays on the server. It forwards the body untouched and never reads it: proof requests are encrypted for the prover.
+
+Every call is a `POST` to `/api/devnet?route=<route>`, with the method to use upstream in a header.
+
+| Route | Upstream method | What it is |
+| --- | --- | --- |
+| `getUserRecords`, `getEncryptedUtxosByTags`, `getShieldedTransactionsByTags`, `getShieldedTransactionsByNullifiers`, `getShieldedTransactionsBySignature`, `getMerkleProofs`, `getNonInclusionProofs` | `POST` | Reads from the indexer |
+| `attestation` | `GET` | The prover's attestation. Needs `&nonce=` with 64 hex characters |
+| `prove/…` | `GET` or `POST` | A proof request. Needs the `Spr-Tee-Enc` header |
+
+Anything else is refused. The body may be up to 1,000,000 bytes.
+
+| Header | Meaning |
+| --- | --- |
+| `X-Opal-Method` | `GET` or `POST`, the method to use upstream |
+| `X-Opal-Owner` | the wallet's address in base58 |
+| `X-Opal-Time` | Unix time in seconds. Accepted within 60 seconds of the service's clock |
+| `X-Opal-Room` and `Authorization` | the room id and the seat's bearer credential |
+| `X-Opal-Sig` | Ed25519 signature over the message below, in hex |
+| `X-Opal-Session`, `X-Opal-Expires`, `X-Opal-Grant` | optional: a session key, see below |
+
+The signed message is the room id and then five lines, joined by line feeds:
+
+```
+<room id>
+opal-devnet-v1
+<X-Opal-Time>
+<upstream method>
+<route>
+<nonce, or an empty line>
+<SHA-256 of the body, hex>
+```
+
+The second line is the network's relay domain from `api/_network.py`.
+
+A wallet would have to approve every one of these requests. So it signs one grant instead, for a key that the browser makes up and keeps in memory:
+
+```
+Opal Desk | Devnet relay session | No transfer
+<room id>
+<wallet address>
+<session key, hex>
+<expiry, Unix seconds>
+```
+
+The grant goes in `X-Opal-Grant`, the key in `X-Opal-Session` and the expiry, at most 3,700 seconds ahead, in `X-Opal-Expires`. The session key then signs each request in place of the wallet. The grant names one room, so it opens nothing else.
+
+A request is forwarded only if the credential belongs to a seat of that room, the wallet is the one that signed for that seat, and a quote was accepted there. A wallet gets 600 requests a minute.
+
+On Devnet a short fixed list of test wallets (`integration_wallets` in `api/_network.py`) may call the relay without a room, for the automated checks. The list is empty for mainnet.
+
+| Status | Meaning |
+| --- | --- |
+| 403 | Any check above failed. The answer does not say which |
+| 429 | The wallet's minute is used up. `Retry-After: 60` |
+| 502 | The privacy service could not be reached |
+| 503 | The database did not answer, or no provider key is configured |
+| other | The privacy service's own status, passed on |
+
+### The RPC forwarder: `/api/rpc`
+
+On Devnet the page asks a public Solana endpoint itself, and this function answers 404. It exists for a network where the page has no endpoint of its own. There it takes one JSON-RPC 2.0 call per `POST`, up to 64 KiB, from the service's own origin, and forwards it only if the method is one of these:
+
+`getGenesisHash`, `getLatestBlockhash`, `getBlockHeight`, `getSlot`, `isBlockhashValid`, `getAccountInfo`, `getMultipleAccounts`, `getBalance`, `getTokenAccountsByOwner`, `getMinimumBalanceForRentExemption`, `getSignatureStatuses`, `simulateTransaction`, `sendTransaction`
+
+A batch, another method or a malformed call gets 400. The call is written out again before it is forwarded, so the provider reads exactly what was checked.
+
+### The network script: `/api/network`
+
+`desk.html` loads this `GET` as a script before its own. It sets two values and nothing else: `window.OPAL_NETWORK`, the name of the network this deployment serves, and `window.OPAL_SKEW`, the difference between the service's clock and the device's. The page signs with the service's time, so a wrong device clock stops nobody.
