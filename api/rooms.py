@@ -61,6 +61,14 @@ REFERENCE_MINTS = {"tech": "7tbuLDPa5RFZcZDPRrJG3PaaDw2g5LEpiawkHhPDtech",
 _reference = {}
 
 
+def reserve(pair, side):
+    """One side of a pool's liquidity as a positive number, or None."""
+    amount = (pair.get("liquidity") or {}).get(side)
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not 0 < amount < 1e18:
+        return None  # Also refuses NaN and infinity: every comparison with NaN is false.
+    return float(amount)
+
+
 def reference_price(coin):
     REFERENCE_MINT = REFERENCE_MINTS.get(coin) if isinstance(coin, str) else None
     if not REFERENCE_MINT:
@@ -78,7 +86,10 @@ def reference_price(coin):
         best = max(pairs, key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0))
         value = {"price": str(best["priceNative"]), "dex": re.sub(r"[^a-z0-9 -]", "", str(best["dexId"]).lower())[:24],
             "liquidityUsd": int(float((best.get("liquidity") or {}).get("usd") or 0)), "at": int(time.time()),
-            "mint": REFERENCE_MINT, "source": "DexScreener"}
+            "mint": REFERENCE_MINT, "source": "DexScreener",
+            # What the pool holds on each side. The site estimates from it what a block would move
+            # the pool's price. None when the feed does not say.
+            "reserveToken": reserve(best, "base"), "reserveSol": reserve(best, "quote")}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise Problem(503, "Reference price unavailable.")
     _reference[coin] = value

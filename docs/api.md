@@ -79,7 +79,7 @@ The last 100 swaps that finalized through Opal Desk: `{"swaps": [{"signature": "
 
 ### `reference_price`
 
-Takes `coin` (`tech`, `bopzop` or `mermail`) and answers with the public market price of the real token in SOL, read from DexScreener and kept for 60 seconds: `price`, `dex`, `liquidityUsd`, `at`, `mint`, `source`. It is shown next to the price field as a reference. Nothing on Devnet is priced by it. This action does not touch the database.
+Takes `coin` (`tech`, `bopzop` or `mermail`) and answers with the public market price of the real token in SOL, read from DexScreener and kept for 60 seconds: `price`, `dex`, `liquidityUsd`, `at`, `mint`, `source`, and the two sides of that pool, `reserveToken` and `reserveSol`, or `null` where the feed does not name them. The [price impact page](https://opal-desk-preview.vercel.app/#/impact) estimates from the reserves what a block would move the pool. It is shown next to the price field as a reference. Nothing on Devnet is priced by it. This action does not touch the database.
 
 ## Opening a room
 

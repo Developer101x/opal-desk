@@ -399,7 +399,8 @@ def test_reference_price_reads_the_deepest_valid_sol_pair():
                               pair(priceNative="0.00002", liquidity={"usd": 300})])
     assert result["price"] == "0.00003" and result["dex"] == "meteora" and result["liquidityUsd"] == 5000
     assert result["mint"] == MINT and result["source"] == "DexScreener" and abs(result["at"] - time.time()) < 5
-    assert set(result) == {"price", "dex", "liquidityUsd", "at", "mint", "source"}
+    assert set(result) == {"price", "dex", "liquidityUsd", "at", "mint", "source", "reserveToken", "reserveSol"}
+    assert result["reserveToken"] is None and result["reserveSol"] is None  # this feed answer names no reserves
     (request,) = upstream.requests
     assert request.full_url == "https://api.dexscreener.com/latest/dex/tokens/" + MINT
     assert request.data is None and request.get_method() == "GET"
@@ -407,6 +408,16 @@ def test_reference_price_reads_the_deepest_valid_sol_pair():
     for coin, mint in rooms.REFERENCE_MINTS.items():
         result, upstream = price([pair(baseToken={"address": mint})], coin=coin)
         assert result["mint"] == mint and upstream.requests[0].full_url.endswith("/" + mint)
+
+
+def test_reference_price_passes_on_the_reserves_of_the_pool_when_they_are_plain_numbers():
+    result, _ = price([pair(liquidity={"usd": 5000, "base": 120000000, "quote": 4200.5})])
+    assert result["reserveToken"] == 120000000.0 and result["reserveSol"] == 4200.5
+    for bad in (0, -5, "4200", None, True, [1], float("nan"), float("inf"), 1e19):
+        result, _ = price(raw=json.dumps({"pairs": [pair(liquidity={"usd": 5000, "base": bad, "quote": 7})]}).encode())
+        assert result["reserveToken"] is None and result["reserveSol"] == 7.0, bad
+    result, _ = price([pair(liquidity=None)])
+    assert result["reserveToken"] is None and result["reserveSol"] is None and result["liquidityUsd"] == 0
 
 
 def test_reference_price_ignores_other_chains_tokens_and_quote_currencies():
@@ -505,7 +516,7 @@ def test_reference_price_text_fields_are_cleaned():
         raise AssertionError("a pair without a dexId gave a price")
     # Extra members of the answer are not passed on.
     result, _ = price([pair(url="https://elsewhere.example/", info={"websites": ["x"]}, priceUsd="1")])
-    assert set(result) == {"price", "dex", "liquidityUsd", "at", "mint", "source"}
+    assert set(result) == {"price", "dex", "liquidityUsd", "at", "mint", "source", "reserveToken", "reserveSol"}
 
 
 def test_reference_price_unknown_coin_and_cache():

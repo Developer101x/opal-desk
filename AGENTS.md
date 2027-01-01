@@ -19,6 +19,7 @@ Opal Desk is a Solana **Devnet preview** of private quote rooms: two wallets agr
 | Task | Start here |
 | --- | --- |
 | Home page, docs pages, offers list | `public/index.html`, `public/preview/preview.js`, `public/preview/preview.css`, `public/handbook.js` |
+| Price impact estimate on the site | `public/impact.js` (the arithmetic), `views.impact` in `public/preview/preview.js` |
 | Quote room UI and state | `public/desk.html`, `public/room.js`, `public/room.css` |
 | Deposit, prove, sign, settle, withdraw in the browser | `settlement/browser-room.mjs` (bundled to `public/devnet-room.mjs`) |
 | Checks on each payment leg, swap compilation | `settlement/swap.mjs` |

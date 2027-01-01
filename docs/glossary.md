@@ -14,6 +14,8 @@
 
 **Reference price.** What the real coin trades for on mainnet, shown next to the price field as a guide. It is public market data. It sets no price in a room.
 
+**Price impact.** What a trade does to a pool's price. A pool pays less for every further coin sold into it, so part of a large block's value stays in the pool. A room has one agreed total for the whole block and does not touch the pool. The site estimates the difference from a real pool's depth (`public/impact.js`).
+
 **Public balance.** What the wallet holds on chain, visible to everyone. It pays transaction fees.
 
 **Private balance.** What the wallet holds inside Solana Privacy Rings. Only the wallet's keys can spend it. A swap pays from the private balance.

@@ -36,7 +36,7 @@ const demoTicket = () => `${mine(demoRole)}${rows([['Agreed price', `${trade.uni
 const views = {
   home: () => `
     <section class="hero">
-      <canvas class="field" data-field aria-hidden="true"></canvas>
+      <canvas class="impact-field" data-field aria-hidden="true"></canvas>
       <div class="wrap hero-in">
         <div class="emblem"><canvas id="emblem" width="860" height="510" role="img" aria-label="Opal emblem"></canvas></div>
         <h1><span>Agree on a price.</span> <span>Settle together.</span></h1>
@@ -66,6 +66,12 @@ const views = {
       </div>
       <div class="ticket rise" id="ticket" aria-live="polite">${demoTicket()}</div>
     </div></section>
+
+    <section class="band"><div class="wrap duo">
+      <div class="rise"><h2>A pool pays less for every further coin.</h2></div>
+      <div class="rise"><p class="body">Sell a large block into a pool and part of its value stays there, because the price falls while you sell. A room has one price for the whole block. See what the difference would be for a real coin’s pool.</p>
+        <div class="actions"><a class="btn dark" href="#/impact">Estimate the price impact</a></div></div>
+    </section>
 
     <section class="band mist"><div class="wrap">
       <h2 class="rise">One transaction, followed from room to receipt.</h2>
@@ -164,6 +170,7 @@ function route() {
   if (['blocks', 'offers', 'offer', 'quote', 'sign', 'done'].includes(path)) return ['blocks'];
   if (path === 'docs') return ['docs', sub || 'docs'];
   if (path === 'how') return ['how'];
+  if (path === 'impact') return ['impact'];
   if (path === 'dex' || path === 'settled') return ['settled'];
   return [['projects', 'launch'].includes(path) ? path : 'home'];
 }
@@ -185,6 +192,72 @@ views.how = () => `<div class="wrap walk"><div class="page-head">${label('How it
   <ol class="how-steps">${howSteps.map(([title, who, copy, shots], i) => `<li><div class="how-copy"><p class="eyebrow">${String(i + 1).padStart(2, '0')} · ${who}</p><h2>${title}</h2><p class="body">${copy}</p></div>
     <div class="how-shots">${shots.map(([file, alt]) => `<figure><img src="/walkthrough/${file}.png" width="430" height="860" loading="lazy" alt="${alt}"><figcaption>${alt}</figcaption></figure>`).join('')}</div></li>`).join('')}</ol>
   <div class="actions"><a class="btn dark" href="/desk.html">Open a room</a><a class="btn quiet" href="#/docs">Read the room guide</a></div></div>`;
+
+// Price impact. The real coin's deepest SOL pool on mainnet, read through the room service as a
+// public reference price, and what a block of a given size would do to it (impact.js). An estimate.
+const impactCoins = [['tech', 'TECH', 'tech.fun'], ['bopzop', 'BOPZOP', 'bopzop'], ['mermail', 'MER', 'Mermail']];
+const impactState = {coin: 'tech', side: 'Sell', qty: '1,000,000', pools: {}};
+views.impact = () => `<div class="wrap flow"><div class="page-head">${label('Price impact', 'Estimate from mainnet pool data')}<h1>What would your block do to the pool?</h1>
+  <p class="lede">A pool pays less for every further coin you sell into it. In a room, two wallets agree on one price for the whole block, and the pool is never touched.</p></div>
+  <form class="impact-form" id="impact-form" novalidate>
+    <label class="impact-field"><span class="eyebrow">Coin</span><select id="impact-coin">${impactCoins.map(([id, symbol, name]) => `<option value="${id}"${id === impactState.coin ? ' selected' : ''}>${symbol} · ${name}</option>`).join('')}</select></label>
+    <div class="impact-field"><span class="eyebrow" id="impact-side-label">You want to</span><div class="seg" role="group" aria-labelledby="impact-side-label">${['Sell', 'Buy'].map(side => `<button type="button" data-impact-side="${side}" aria-pressed="${side === impactState.side}">${side}</button>`).join('')}</div></div>
+    <label class="impact-field grow"><span class="eyebrow">Coins in the block</span><input id="impact-qty" inputmode="decimal" autocomplete="off" value="${impactState.qty}" aria-describedby="impact-note"></label>
+  </form>
+  <div class="impact-out" id="impact-out" aria-live="polite"><p class="note">Reading the pool.</p></div>
+  <p class="note" id="impact-note">An estimate, not a quote. It uses the two reserves of the deepest SOL pool that DexScreener lists for the real coin on Solana mainnet and treats it as a constant-product pool. The pool’s fee, other pools and routing are left out, and a pool with concentrated liquidity moves differently. Opal Desk itself runs on Solana Devnet with test tokens. No real coin is traded here.</p>
+  <div class="actions"><a class="btn dark" href="/desk.html">Open a room</a><a class="btn quiet" href="#/how">See how a swap works</a></div></div>`;
+function paintImpact() {
+  const out = document.getElementById('impact-out');
+  if (!out) return;
+  const [, symbol] = impactCoins.find(([id]) => id === impactState.coin), found = impactState.pools[impactState.coin];
+  if (found === undefined) { out.innerHTML = '<p class="note">Reading the pool.</p>'; return; }
+  const selling = impactState.side === 'Sell', qty = Number(impactState.qty.replace(/[,\s]/g, ''));
+  const result = OpalImpact.estimate(impactState.side, /^[0-9,\s]*\.?[0-9]*$/.test(impactState.qty) ? qty : NaN, OpalImpact.pool(found));
+  if (result.error) { out.innerHTML = `<p class="impact-error">${result.error}</p>`; return; }
+  const share = OpalImpact.percent(result.lostShare), move = OpalImpact.percent(result.priceMove), sol = value => OpalImpact.sol(value) + ' SOL';
+  const block = qty.toLocaleString('en-US', {maximumFractionDigits: 6}) + ' ' + symbol;
+  out.innerHTML = `<div class="impact-cards">
+    <section class="impact-card pool"><p class="eyebrow">On the public pool</p>
+      <p class="big num">${share}</p><p class="what">${selling ? 'of the block’s value stays in the pool' : 'of what you pay is the pool’s mark-up'}</p>
+      <div class="impact-bar" aria-hidden="true"><span id="impact-share"></span></div>
+      ${rows([[block + ' at the pool’s price', 'about ' + sol(result.atPrice)], [selling ? 'The pool would pay' : 'The pool would charge', 'about ' + sol(result.onPool)],
+        [selling ? 'Left in the pool' : 'Paid on top', 'about ' + sol(result.lost)], ['The pool’s price afterwards', (selling ? 'about ' + move + ' lower' : 'about ' + move + ' higher')]])}
+    </section>
+    <section class="impact-card room"><p class="eyebrow">In an Opal room</p>
+      <p class="big num">0%</p><p class="what">of the block moves the pool</p>
+      <div class="impact-bar" aria-hidden="true"></div>
+      ${rows([['Price', 'One total in SOL for the whole block'], ['Who sets it', 'The two wallets. It can be above or below the pool’s price'], ['What the pool sees', 'Nothing. The swap does not go through it'], ['Settlement', 'Both payments in one transaction, or nothing moves']])}
+    </section></div>
+    <p class="note">Pool read at ${new Date(found.at * 1000).toLocaleTimeString()}: ${found.dex} pool, about ${OpalImpact.sol(OpalImpact.pool(found).sol)} SOL and ${Math.round(OpalImpact.pool(found).token).toLocaleString('en-US')} ${symbol} deep, one ${symbol} near ${found.price} SOL. Source: ${found.source}.</p>`;
+  // Set through the style object: the page's Content-Security-Policy allows no style attribute in markup.
+  document.getElementById('impact-share').style.inlineSize = Math.max(1, Math.min(100, result.lostShare * 100)).toFixed(2) + '%';
+}
+async function loadImpact() {
+  const coin = impactState.coin, known = impactState.pools[coin];
+  if (known && Date.now() / 1000 - known.at < 60) return paintImpact();
+  delete impactState.pools[coin]; paintImpact();
+  try {
+    const response = await fetch('/api/rooms', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'reference_price', coin})});
+    if (!response.ok) throw Error();
+    const found = await response.json();
+    // Only plain values reach the page: the text fields are checked here before they are shown.
+    impactState.pools[coin] = /^[0-9]{1,9}(\.[0-9]{1,18})?$/.test(found.price) && /^[a-z0-9 -]{0,24}$/.test(found.dex) && found.source === 'DexScreener' && Number.isFinite(found.at) ? found : null;
+  } catch { impactState.pools[coin] = null; }
+  if (impactState.coin === coin) paintImpact();
+}
+view.addEventListener('input', event => {
+  if (event.target.id === 'impact-qty') { impactState.qty = event.target.value; paintImpact(); }
+  if (event.target.id === 'impact-coin') { impactState.coin = event.target.value; loadImpact(); }
+});
+view.addEventListener('submit', event => { if (event.target.id === 'impact-form') event.preventDefault(); });
+view.addEventListener('click', event => {
+  const target = event.target.closest('[data-impact-side]');
+  if (!target) return;
+  impactState.side = target.dataset.impactSide;
+  for (const button of view.querySelectorAll('[data-impact-side]')) button.setAttribute('aria-pressed', String(button.dataset.impactSide === impactState.side));
+  paintImpact();
+});
 
 // Blocks reads the real open offers from the room service. Rows link to the live room.
 async function loadSettled() {
@@ -224,7 +297,7 @@ async function loadOffers() {
   } catch { say('The offer board did not answer. Reload to try again.'); }
 }
 
-const titles = {home: 'Opal Desk · Private swaps for tech.fun coins', blocks: 'Blocks', settled: 'Settled swaps', projects: 'Projects', launch: 'Launch', docs: 'Docs', how: 'How it works'};
+const titles = {home: 'Opal Desk · Private swaps for tech.fun coins', blocks: 'Blocks', settled: 'Settled swaps', projects: 'Projects', launch: 'Launch', docs: 'Docs', how: 'How it works', impact: 'Price impact'};
 const navOf = {how: 'how', blocks: 'blocks', settled: 'settled', projects: 'projects', launch: 'launch', docs: 'docs'};
 let lastKey = '', cleanup = [];
 function paint(name, arg) {
@@ -232,6 +305,7 @@ function paint(name, arg) {
   view.innerHTML = views[name](arg);
   if (name === 'blocks') loadOffers();
   if (name === 'settled') loadSettled();
+  if (name === 'impact') loadImpact();
   document.title = titles[name] + (name === 'home' ? '' : ' · Opal Desk');
   document.body.dataset.view = name;
   for (const link of document.querySelectorAll('[data-nav]')) link.dataset.nav === navOf[name] ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current');

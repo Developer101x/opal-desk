@@ -314,3 +314,26 @@ h3{font-size:1.35rem;line-height:1.2;letter-spacing:-.02em}
 @media (max-width:480px){.how-shots{grid-template-columns:1fr}.how-shots figure{max-width:320px}}
 
 .walk{padding:112px 0 96px}.walk .actions{margin-top:40px}
+
+/* Price impact page */
+.impact-form{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end}
+.impact-form .impact-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.impact-form .impact-field.grow{flex:1 1 220px}
+.impact-form select,.impact-form input{min-height:44px;padding:10px 12px;border:1px solid var(--ink-3);border-radius:2px;background:var(--paper);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;min-width:0;width:100%}
+.impact-form select{padding-right:32px}
+.impact-out{margin-top:32px;min-height:420px}
+.impact-cards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.impact-card{background:var(--mist);padding:24px;border-radius:2px;min-width:0}
+.impact-card.room{background:var(--night);color:var(--snow)}
+.impact-card .big{margin-top:28px;overflow-wrap:anywhere}
+.impact-card .what{margin-top:10px;color:var(--ink-2)}
+.impact-card.room .eyebrow,.impact-card.room .what{color:var(--snow-2)}
+.impact-bar{height:6px;margin-top:24px;background:var(--line);border-radius:2px;overflow:hidden}
+.impact-bar span{display:block;height:100%;background:var(--night);transition:inline-size var(--ui) var(--ease)}
+.impact-card.room .impact-bar{background:rgba(255,255,255,.22)}
+.impact-card .rows{background:var(--paper);color:var(--ink);border-color:transparent}
+.impact-card .rows dd{max-width:60%}
+.impact-error{padding:20px 24px;background:var(--mist);border-radius:2px;color:var(--ink)}
+@media (max-width:820px){.impact-cards{grid-template-columns:1fr}.impact-out{min-height:0}}
+@media (max-width:560px){.impact-card .rows dd{max-width:none}}
+@media (prefers-reduced-motion:reduce){.impact-bar span{transition:none}}
