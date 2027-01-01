@@ -3,12 +3,14 @@
 
 A line that starts with "> " in that file is a message the page or the room service shows.
 Each one must appear word for word in one of the SOURCES below, so the guide cannot drift from
-what users see. Run with `python3 -I scripts/check-doc-messages.py`.
+what users see. Run with `python3 -I scripts/check-doc-messages.py`. An optional argument names
+another root folder.
 """
 import os
+import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUIDE = "docs/troubleshooting.md"
 SOURCES = ("public/room.js", "api/rooms.py", "settlement/browser-room.mjs", "settlement/refusal.mjs", "settlement/patient-fetch.mjs",
            "settlement/test-tokens.mjs")
@@ -22,7 +24,8 @@ def read(path):
 def main():
     # Python sources split long messages across adjacent string literals. Join them before searching.
     code = "\n".join(read(path) for path in SOURCES)
-    joined = code.replace('"\n    "', "").replace('" "', "")
+    # The continuation line can be indented by any amount.
+    joined = re.sub(r'"[ \t]*\n[ \t]*"', "", code).replace('" "', "")
     quoted = [line[2:].strip() for line in read(GUIDE).splitlines() if line.startswith("> ")]
     missing = [text for text in quoted if text not in code and text not in joined]
     for text in missing:
