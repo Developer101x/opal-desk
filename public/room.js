@@ -261,9 +261,16 @@ async function loadReference(){
 }
 // Reference total in lamports for a block of Test-TECH v2 base units.
 const referenceTotal=units=>reference?units*reference.perTech/10n**BigInt(A.ASSETS.TECH.decimals):0n;
+// What that pool would keep of a block this size if it were sold there at once (impact.js). An estimate
+// from the pool's two reserves, shown from 0.01% up. A room has one total for the whole block.
+const impactNote=units=>{
+  if(typeof OpalImpact==='undefined'||!reference)return '';
+  const found=OpalImpact.estimate('Sell',Number(units)/10**A.ASSETS.TECH.decimals,OpalImpact.pool(reference));
+  return found.error||found.lostShare<0.0001?'':' Sold into that pool at once, about '+OpalImpact.percent(found.lostShare)+' of that would stay in the pool, by an estimate from its depth. A room has one total for the whole block.';
+};
 const referenceNote=units=>{
   const total=referenceTotal(units);
-  return reference&&total?'Reference: real '+coin.symbol+' trades near '+sol(reference.perTech)+' each on mainnet ('+reference.dex+' pool, read from '+reference.source+' at '+new Date(reference.at*1000).toLocaleTimeString()+'). For '+tech(units)+' that is about '+sol(total)+'.'+(NET.test?' '+nameOf(coin)+' has no market value.':'')
+  return reference&&total?'Reference: real '+coin.symbol+' trades near '+sol(reference.perTech)+' each on mainnet ('+reference.dex+' pool, read from '+reference.source+' at '+new Date(reference.at*1000).toLocaleTimeString()+'). For '+tech(units)+' that is about '+sol(total)+'.'+impactNote(units)+(NET.test?' '+nameOf(coin)+' has no market value.':'')
     :'No reference price is available right now. Name your own total.';
 };
 

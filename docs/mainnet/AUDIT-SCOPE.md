@@ -8,7 +8,7 @@ Two wallets agree on a fixed token amount for a total in SOL, inside a quote roo
 
 ## In scope
 
-About 2,740 lines at the commit under review (line counts as of 26 December 2026). `python3 -I scripts/check-audit-scope.py` prints the current count per file. CI runs it and fails when a file that runs for a trader is missing from this table.
+About 2,830 lines at the commit under review (line counts as of 2 January 2027). `python3 -I scripts/check-audit-scope.py` prints the current count per file. CI runs it and fails when a file that runs for a trader is missing from this table.
 
 | Area | Files | Lines | Focus |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ About 2,740 lines at the commit under review (line counts as of 26 December 2026
 | Room service | `api/rooms.py` | 520 | Capability tokens, wallet-signed actions, quote revisions and acceptance, offer claiming, swap-part storage and conflict rules, cancellation, settled-swap verification. Data stored and logged. |
 | Privacy relay | `api/devnet.py`, `api/_keys.py` | 181 | Refusal of small-order keys. Request authentication (room credential, wallet grant, session key), route allowlist, replay window and the per-wallet request budget, size limits, no open proxying of the Helius key, redirect handling. |
 | Keyed RPC | `api/rpc.py` | 92 | Shut on Devnet. Method allowlist, one call per request, size limit, same-origin check, no redirects. The Helius key must not reach the browser or an error message, and the forwarder must not become an open proxy. |
-| Room page | `public/room.js`, `public/wallet.js`, `public/amounts.js`, `public/tick.js` | 921 | Amount parsing and units. What is shown before each signature, compared with what is signed. Invite-link fragment handling. Network label. Content-Security-Policy in `desk.html`. |
+| Room page | `public/room.js`, `public/wallet.js`, `public/amounts.js`, `public/impact.js`, `public/tick.js` | 985 | The price impact note under the reference price is an estimate and must never reach a signed amount. Amount parsing and units. What is shown before each signature, compared with what is signed. Invite-link fragment handling. Network label. Content-Security-Policy in `desk.html`. |
 
 ## Questions we want answered
 

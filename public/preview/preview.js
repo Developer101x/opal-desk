@@ -112,6 +112,7 @@ const views = {
         <span><small>Status</small>Finalized</span>
         <a class="btn dark" href="${RECEIPT}" target="_blank" rel="noopener noreferrer">View on Solscan</a>
       </div>
+      <p class="note" id="home-settled" aria-live="polite" hidden></p>
     </div></section>
 
     <section class="band"><div class="wrap">
@@ -293,6 +294,19 @@ async function loadSettled() {
     if (head && list.isConnected) head.textContent = rows.length + ' private swaps settled through Opal Desk';
   } catch { say('The list did not answer. Reload to try again.'); }
 }
+// The home page says how many test swaps have settled so far. The line stays hidden when the list does not answer.
+async function loadHomeCount() {
+  try {
+    const response = await fetch('/api/rooms', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'settled'})});
+    if (!response.ok) throw Error();
+    const {swaps} = await response.json(), line = document.getElementById('home-settled');
+    const count = swaps.filter(s => /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(s.signature) && Number.isFinite(s.at)).length;
+    if (!line || count < 2) return;
+    // The list holds the latest 100, so a full list is a lower bound.
+    line.innerHTML = `${count >= 100 ? 'More than 100' : count} test swaps have settled through Opal Desk on Solana Devnet so far, each one with two signatures in one transaction. <a href="#/settled">See the list</a>.`;
+    line.hidden = false;
+  } catch {}
+}
 const LIVE = {tech: ['tech.fun', 'Test-TECH v3', 'tech-fun'], bopzop: ['Bopzop', 'Test-BOPZOP', 'bopzop'], mermail: ['Mermail', 'Test-MER', 'mermail'], digitaldon: ['DigitalDon', 'Test-DON', 'digitaldon']};
 async function loadOffers() {
   const list = document.getElementById('live-offers');
@@ -324,7 +338,7 @@ function paint(name, arg) {
   document.title = titles[name] + (name === 'home' ? '' : ' · Opal Desk');
   document.body.dataset.view = name;
   for (const link of document.querySelectorAll('[data-nav]')) link.dataset.nav === navOf[name] ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current');
-  if (name === 'home') { drawEmblem(document.getElementById('emblem')); home(); }
+  if (name === 'home') { drawEmblem(document.getElementById('emblem')); home(); loadHomeCount(); }
 }
 function render(keep) {
   const [name, arg] = route();
