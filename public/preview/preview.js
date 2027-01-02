@@ -197,7 +197,16 @@ views.how = () => `<div class="wrap walk"><div class="page-head">${label('How it
 // public reference price, and what a block of a given size would do to it (impact.js). An estimate.
 const impactCoins = [['tech', 'TECH', 'tech.fun'], ['bopzop', 'BOPZOP', 'bopzop'], ['mermail', 'MER', 'Mermail']];
 const impactState = {coin: 'tech', side: 'Sell', qty: '1,000,000', pools: {}};
-views.impact = () => `<div class="wrap flow"><div class="page-head">${label('Price impact', 'Estimate from mainnet pool data')}<h1>What would your block do to the pool?</h1>
+// An estimate has an address, #/impact/tech/sell/1000000, so it can be sent to somebody.
+const impactLink = () => { const qty = impactState.qty.replace(/[,\s]/g, ''); return '#/impact/' + impactState.coin + '/' + impactState.side.toLowerCase() + (/^[0-9]{1,15}$/.test(qty) ? '/' + qty : ''); };
+const impactKeep = () => { if (location.hash !== impactLink()) history.replaceState(null, '', impactLink()); };
+function impactFromAddress() {
+  const [, coin, side, qty] = location.hash.replace(/^#\/?/, '').split('/');
+  if (impactCoins.some(([id]) => id === coin)) impactState.coin = coin;
+  if (side === 'sell' || side === 'buy') impactState.side = cap(side);
+  if (/^[0-9]{1,15}$/.test(qty || '')) impactState.qty = Number(qty).toLocaleString('en-US');
+}
+views.impact = () => impactFromAddress() || `<div class="wrap flow"><div class="page-head">${label('Price impact', 'Estimate from mainnet pool data')}<h1>What would your block do to the pool?</h1>
   <p class="lede">A pool pays less for every further coin you sell into it. In a room, two wallets agree on one price for the whole block, and the pool is never touched.</p></div>
   <form class="impact-form" id="impact-form" novalidate>
     <label class="impact-field"><span class="eyebrow">Coin</span><select id="impact-coin">${impactCoins.map(([id, symbol, name]) => `<option value="${id}"${id === impactState.coin ? ' selected' : ''}>${symbol} · ${name}</option>`).join('')}</select></label>
@@ -206,7 +215,8 @@ views.impact = () => `<div class="wrap flow"><div class="page-head">${label('Pri
   </form>
   <div class="impact-out" id="impact-out" aria-live="polite"><p class="note">Reading the pool.</p></div>
   <p class="note" id="impact-note">An estimate, not a quote. It uses the two reserves of the deepest SOL pool that DexScreener lists for the real coin on Solana mainnet and treats it as a constant-product pool. The pool’s fee, other pools and routing are left out, and a pool with concentrated liquidity moves differently. Opal Desk itself runs on Solana Devnet with test tokens. No real coin is traded here.</p>
-  <div class="actions"><a class="btn dark" href="/desk.html">Open a room</a><a class="btn quiet" href="#/how">See how a swap works</a></div></div>`;
+  <div class="actions"><a class="btn dark" href="/desk.html">Open a room</a><button class="btn quiet" type="button" id="impact-copy">Copy a link to this estimate</button><a class="btn quiet" href="#/how">See how a swap works</a></div>
+  <p class="note" id="impact-copied" role="status"></p></div>`;
 function paintImpact() {
   const out = document.getElementById('impact-out');
   if (!out) return;
@@ -247,14 +257,19 @@ async function loadImpact() {
   if (impactState.coin === coin) paintImpact();
 }
 view.addEventListener('input', event => {
-  if (event.target.id === 'impact-qty') { impactState.qty = event.target.value; paintImpact(); }
-  if (event.target.id === 'impact-coin') { impactState.coin = event.target.value; loadImpact(); }
+  if (event.target.id === 'impact-qty') { impactState.qty = event.target.value; impactKeep(); paintImpact(); }
+  if (event.target.id === 'impact-coin') { impactState.coin = event.target.value; impactKeep(); loadImpact(); }
 });
 view.addEventListener('submit', event => { if (event.target.id === 'impact-form') event.preventDefault(); });
 view.addEventListener('click', event => {
+  if (event.target.id === 'impact-copy') {
+    const said = document.getElementById('impact-copied'), address = location.origin + location.pathname + impactLink();
+    navigator.clipboard.writeText(address).then(() => { said.textContent = 'Link copied.'; }, () => { said.textContent = 'Copy this address: ' + address; });
+    return;
+  }
   const target = event.target.closest('[data-impact-side]');
   if (!target) return;
-  impactState.side = target.dataset.impactSide;
+  impactState.side = target.dataset.impactSide; impactKeep();
   for (const button of view.querySelectorAll('[data-impact-side]')) button.setAttribute('aria-pressed', String(button.dataset.impactSide === impactState.side));
   paintImpact();
 });

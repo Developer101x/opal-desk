@@ -7,6 +7,7 @@ What changed for people who use or build on Opal Desk. Versions follow [`version
 ### Added
 
 - **Price impact.** A new page estimates what selling or buying a block would do to the real coin's pool on mainnet, next to what it does in a room: nothing. Pick a coin and a size ([#/impact](https://opal-desk-preview.vercel.app/#/impact)). The home page links to it. It is an estimate from public pool data. Opal Desk itself stays on Devnet.
+- A price impact estimate has its own address, such as `#/impact/tech/sell/1000000`, and a button copies it. The footer links to the page.
 - The reference price now also carries the two reserves of the pool it was read from.
 - Glossary: seat, reference price, private payment, time to sign, cancellation, relay and free test tokens.
 - A reference for the room service: every action, its fields, what the wallet signs and what comes back ([docs/api.md](docs/api.md)). It also covers the relay, the RPC forwarder and the network script. A test keeps it in step with the code.
